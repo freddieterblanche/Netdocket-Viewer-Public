@@ -1,0 +1,58 @@
+{
+  "name": "netdockets-viewer",
+  "productName": "NetDockets Viewer",
+  "version": "1.0.2",
+  "description": "View, preview and quickly rename legal documents in OneDrive matter folders, without the Windows preview block.",
+  "author": "Terblanche Inc.",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --publish never",
+    "release": "electron-builder --publish always"
+  },
+  "build": {
+    "appId": "za.co.terblanchelaw.netdockets.viewer",
+    "productName": "NetDockets Viewer",
+    "files": [
+      "main.js",
+      "preload.js",
+      "renderer/**",
+      "build/icon.ico"
+    ],
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "NetDockets Viewer",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "freddieterblanche",
+        "repo": "Netdocket-Viewer-Public",
+        "releaseType": "release"
+      }
+    ]
+  },
+  "devDependencies": {
+    "electron": "^45.0.0",
+    "electron-builder": "^25.0.0"
+  },
+  "dependencies": {
+    "electron-updater": "^6.3.0"
+  }
+}
