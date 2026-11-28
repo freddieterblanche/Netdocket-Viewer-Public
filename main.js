@@ -4,6 +4,7 @@
 
 const { app, BrowserWindow, shell, dialog, Menu, session, ipcMain } = require('electron');
 const path = require('path');
+const fs = require('fs');
 const { autoUpdater } = require('electron-updater');
 
 let mainWindow = null;
@@ -30,6 +31,58 @@ ipcMain.handle('nd-pick-folder', async (_e, label) => {
   } catch (e) {
     return '';
   }
+});
+
+// Open a file in the OS default app by writing a working copy to temp, launching
+// it, and watching for the user's saves so they can be written back to the
+// original. Avoids needing the (unavailable) real path of a File System Access file.
+const ndWatches = new Map();
+function ndReadWithRetry(fp, tries) {
+  for (let i = 0; i < (tries || 5); i++) {
+    try { return fs.readFileSync(fp); } catch (e) { /* file may be briefly locked while saving */ }
+    const until = Date.now() + 150; while (Date.now() < until) { /* short spin */ }
+  }
+  return null;
+}
+ipcMain.handle('nd-open-external', async (_e, payload) => {
+  try {
+    const name = String((payload && payload.name) || 'file');
+    const data = payload && payload.data;
+    if (!data) return { ok: false, reason: 'no-data' };
+    const dir = path.join(app.getPath('temp'), 'netdockets-open');
+    fs.mkdirSync(dir, { recursive: true });
+    const token = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    const safe = name.replace(/[\\/:*?"<>|]+/g, '_');
+    const fp = path.join(dir, token + '__' + safe);
+    fs.writeFileSync(fp, Buffer.from(data));
+    const err = await shell.openPath(fp);
+    if (err) { try { fs.unlinkSync(fp); } catch (_) {} return { ok: false, reason: err }; }
+    let last = 0; try { last = fs.statSync(fp).mtimeMs; } catch (_) {}
+    let timer = null;
+    const watcher = fs.watch(fp, () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        let st; try { st = fs.statSync(fp); } catch (_) { return; }
+        if (st.mtimeMs === last) return;
+        last = st.mtimeMs;
+        const buf = ndReadWithRetry(fp, 6);
+        if (buf && mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('nd-external-changed', { token: token, name: name, data: new Uint8Array(buf) });
+        }
+      }, 500);
+    });
+    ndWatches.set(token, { watcher: watcher, fp: fp });
+    return { ok: true, token: token };
+  } catch (e) {
+    return { ok: false, reason: String((e && e.message) || e) };
+  }
+});
+app.on('before-quit', () => {
+  for (const rec of ndWatches.values()) {
+    try { rec.watcher.close(); } catch (_) {}
+    try { fs.unlinkSync(rec.fp); } catch (_) {}
+  }
+  ndWatches.clear();
 });
 
 function createWindow() {
@@ -96,7 +149,21 @@ app.on('window-all-closed', () => {
 autoUpdater.autoDownload = true;          // fetch the update in the background
 autoUpdater.autoInstallOnAppQuit = true;  // and install it on next quit if not restarted
 
+function sendUpdateStatus(state, extra) {
+  try {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('nd-update-status', Object.assign({ state: state }, extra || {}));
+    }
+  } catch (_) { /* window gone */ }
+}
+
+autoUpdater.on('checking-for-update', () => sendUpdateStatus('checking'));
+autoUpdater.on('update-available', (info) => sendUpdateStatus('available', { version: info && info.version }));
+autoUpdater.on('update-not-available', () => sendUpdateStatus('none'));
+autoUpdater.on('download-progress', (p) => sendUpdateStatus('downloading', { percent: Math.round((p && p.percent) || 0) }));
+
 autoUpdater.on('update-downloaded', (info) => {
+  sendUpdateStatus('downloaded', { version: info && info.version });
   if (!mainWindow) return;
   dialog.showMessageBox(mainWindow, {
     type: 'info',
@@ -112,6 +179,14 @@ autoUpdater.on('update-downloaded', (info) => {
 });
 
 autoUpdater.on('error', (err) => {
-  // Never block the app on an update problem; just log it.
+  sendUpdateStatus('error', { message: String((err && err.message) || err || 'unknown') });
   console.warn('Auto-update error:', err == null ? 'unknown' : (err.message || err));
 });
+
+// Manual update controls, driven from the renderer's "Check for updates" button.
+ipcMain.handle('nd-check-update', async () => {
+  try { await autoUpdater.checkForUpdates(); return { ok: true }; }
+  catch (e) { sendUpdateStatus('error', { message: String((e && e.message) || e) }); return { ok: false, reason: String((e && e.message) || e) }; }
+});
+ipcMain.handle('nd-install-update', () => { try { autoUpdater.quitAndInstall(); } catch (_) {} return { ok: true }; });
+ipcMain.handle('nd-app-version', () => app.getVersion());

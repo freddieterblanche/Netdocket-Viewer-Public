@@ -452,6 +452,7 @@
     <span class="root-tag" id="rootTag"></span>
     <div class="spacer"></div>
     <button class="tbtn ghost" id="btnInstall" onclick="onInstallClick()" title="Add NetDockets to your desktop"><svg class="icon sm" viewBox="0 0 24 24"><path d="M12 3v10m0 0l-4-4m4 4l4-4M5 15v3a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3"/></svg>Install app</button>
+    <button class="tbtn ghost hide" id="btnUpdate" onclick="ndCheckUpdate()" title="Check for and install updates"><svg class="icon sm" viewBox="0 0 24 24"><path d="M4 4v6h6M20 20v-6h-6"/><path d="M20 9a8 8 0 0 0-14-3L4 8M4 15a8 8 0 0 0 14 3l2-2"/></svg><span id="btnUpdateLbl">Check for updates</span></button>
     <span class="status" id="status"></span>
   </div>
   <input type="file" id="localInput" multiple accept=".pdf,.docx,.doc,.eml,.msg,.xlsx,.xls,.csv,.png,.jpg,.jpeg,.gif,.webp" style="display:none">
@@ -2045,32 +2046,26 @@ function openInDesktopApp(f){
   catch(err){ console.error('desktop open failed',err); toast('Could not launch the desktop app.'); }
 }
 function openCurrentInDesktop(){ openInDesktopApp(app.current); }
-async function ndEnsureDeskRoot(){
-  let root=getDeskRoot(); if(root) return root;
-  if(window.ndNative && window.ndNative.pickFolderPath){
-    const p=await window.ndNative.pickFolderPath(app.rootName||'');
-    if(p){ try{ localStorage.setItem(deskRootKey(), p); }catch(_){ } return p; }
-    return '';
-  }
-  return promptDeskRoot()||'';
+const ndExternal={};
+if(window.ndNative && window.ndNative.onExternalChanged){
+  window.ndNative.onExternalChanged(async (msg)=>{
+    try{
+      const rec=ndExternal[msg && msg.token]; if(!rec || !rec.handle) return;
+      try{ if(rec.handle.requestPermission){ const perm=await rec.handle.requestPermission({mode:'readwrite'}); if(perm!=='granted'){ toast('Grant write access to save changes back.'); return; } } }catch(_){ }
+      const w=await rec.handle.createWritable(); await w.write(msg.data); await w.close();
+      toast('Saved your changes to '+rec.name+'.');
+    }catch(e){ console.error('write-back failed',e); const nm=(ndExternal[msg&&msg.token]||{}).name||'the file'; toast('Could not save changes back to '+nm+'.'); }
+  });
 }
 async function openCurrentExternally(){
   const f=app.current; if(!f || f.kind==='dir' || !f.handle) return;
-  if(!(window.ndNative && window.ndNative.isDesktopApp)){ toast('Opening in your default app is available in the installed desktop app.'); return; }
+  if(!(window.ndNative && window.ndNative.openExternalCopy)){ toast('Opening in your default app is available in the installed desktop app.'); return; }
   try{
     const file=await f.handle.getFile();
-    const r=await window.ndNative.openFile(file);
-    if(r && r.ok){ toast('Opening '+f.name+' in your default app…'); return; }
-  }catch(_){ }
-  const root=await ndEnsureDeskRoot();
-  if(!root) return;
-  const base=root.replace(/\//g,'\\').replace(/\\+$/,'');
-  const rel=app.path.map(p=>p.name).concat(f.name).join('\\');
-  const abs=base+'\\'+rel;
-  try{
-    const r2=await window.ndNative.openPathAbsolute(abs);
-    if(r2 && r2.ok){ toast('Opening '+f.name+' in your default app…'); }
-    else { try{ localStorage.removeItem(deskRootKey()); }catch(_){ } toast('Could not open the file. Pick the folder again next time, or check it still exists.'); }
+    const buf=await file.arrayBuffer();
+    const r=await window.ndNative.openExternalCopy(f.name, new Uint8Array(buf));
+    if(r && r.ok && r.token){ ndExternal[r.token]={ handle:f.handle, name:f.name }; toast('Opened '+f.name+' in your default app. Saved changes will be written back here.'); }
+    else { toast('Could not open the file'+(r&&r.reason?': '+r.reason:'')+'.'); }
   }catch(e){ console.error('open external failed',e); toast('Could not open the file.'); }
 }
 /* ---------- combine PDFs + page organiser (reorder / rotate / delete / split) ---------- */
@@ -3134,6 +3129,30 @@ function showInstallHelp(){
   back.querySelector('[data-close]').onclick=()=>back.remove();
   back.addEventListener('mousedown',e=>{ if(e.target===back) back.remove(); });
 }
+let ndUpdReady=false;
+async function ndCheckUpdate(){
+  if(!(window.ndNative && window.ndNative.checkForUpdates)){ toast('Updates are handled by the desktop app.'); return; }
+  if(ndUpdReady){ window.ndNative.installUpdate(); return; }
+  const lbl=document.getElementById('btnUpdateLbl'); if(lbl) lbl.textContent='Checking…';
+  try{ await window.ndNative.checkForUpdates(); }catch(_){ }
+}
+function ndInitUpdates(){
+  if(!(window.ndNative && window.ndNative.isDesktopApp)) return;
+  const bi=document.getElementById('btnInstall'); if(bi) bi.classList.add('hide');
+  const bu=document.getElementById('btnUpdate'); if(bu) bu.classList.remove('hide');
+  const lbl=document.getElementById('btnUpdateLbl');
+  if(window.ndNative.getAppVersion){ window.ndNative.getAppVersion().then(v=>{ if(bu && v) bu.title='You are on version '+v+'. Click to check for updates.'; }).catch(()=>{}); }
+  if(window.ndNative.onUpdateStatus){ window.ndNative.onUpdateStatus(s=>{
+    if(!s||!lbl) return;
+    if(s.state==='checking'){ lbl.textContent='Checking…'; }
+    else if(s.state==='none'){ ndUpdReady=false; if(bu) bu.classList.remove('primary'); lbl.textContent='Up to date'; setTimeout(()=>{ if(lbl.textContent==='Up to date') lbl.textContent='Check for updates'; },4000); }
+    else if(s.state==='available'){ lbl.textContent='Downloading…'; }
+    else if(s.state==='downloading'){ lbl.textContent='Downloading '+(s.percent||0)+'%'; }
+    else if(s.state==='downloaded'){ ndUpdReady=true; if(bu) bu.classList.add('primary'); lbl.textContent='Restart to update'; }
+    else if(s.state==='error'){ ndUpdReady=false; lbl.textContent='Check for updates'; toast('Could not check for updates right now.'); }
+  }); }
+}
+ndInitUpdates();
 (function initInstall(){
   injectManifest();
   const btn=$('#btnInstall');

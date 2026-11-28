@@ -19,5 +19,13 @@ contextBridge.exposeInMainWorld('ndNative', {
   // Open an absolute OS path. Used when a File carries no path (File System Access files).
   openPathAbsolute: (p) => ipcRenderer.invoke('nd-open-path', String(p || '')),
   // Native folder picker that returns the chosen folder's absolute path.
-  pickFolderPath: (label) => ipcRenderer.invoke('nd-pick-folder', String(label || ''))
+  pickFolderPath: (label) => ipcRenderer.invoke('nd-pick-folder', String(label || '')),
+  // Open a working copy in the OS default app; the main process watches for saves.
+  openExternalCopy: (name, data) => ipcRenderer.invoke('nd-open-external', { name: name, data: data }),
+  onExternalChanged: (cb) => { ipcRenderer.on('nd-external-changed', (_e, m) => { try { cb(m); } catch (_) {} }); },
+  // App updates.
+  getAppVersion: () => ipcRenderer.invoke('nd-app-version'),
+  checkForUpdates: () => ipcRenderer.invoke('nd-check-update'),
+  installUpdate: () => ipcRenderer.invoke('nd-install-update'),
+  onUpdateStatus: (cb) => { ipcRenderer.on('nd-update-status', (_e, s) => { try { cb(s); } catch (_) {} }); }
 });
