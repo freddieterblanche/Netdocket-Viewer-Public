@@ -537,6 +537,7 @@
         <button class="pn-btn" id="pnZoomOut" title="Zoom out (−)"><svg class="icon sm" viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button>
         <button class="pn-zoom" id="pnZoom" title="Reset zoom">100%</button>
         <button class="pn-btn" id="pnZoomIn" title="Zoom in (+)"><svg class="icon sm" viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></svg></button>
+        <button class="pn-btn" id="pnRotate" title="Rotate the view 90° (for sideways pages)"><svg class="icon sm" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v5h-5"/></svg></button>
         <span class="pn-sep"></span>
         <button class="pn-btn" id="pnHi" title="Highlight: drag on the page to mark a passage"><svg class="icon sm" viewBox="0 0 24 24"><path d="M4 20l4-1 9-9-3-3-9 9-1 4z"/><path d="M13 6l3 3"/></svg></button>
         <button class="pn-btn" id="pnEye" title="Show or hide highlights"><svg class="icon sm" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><path d="M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg></button>
@@ -2044,14 +2045,32 @@ function openInDesktopApp(f){
   catch(err){ console.error('desktop open failed',err); toast('Could not launch the desktop app.'); }
 }
 function openCurrentInDesktop(){ openInDesktopApp(app.current); }
+async function ndEnsureDeskRoot(){
+  let root=getDeskRoot(); if(root) return root;
+  if(window.ndNative && window.ndNative.pickFolderPath){
+    const p=await window.ndNative.pickFolderPath(app.rootName||'');
+    if(p){ try{ localStorage.setItem(deskRootKey(), p); }catch(_){ } return p; }
+    return '';
+  }
+  return promptDeskRoot()||'';
+}
 async function openCurrentExternally(){
   const f=app.current; if(!f || f.kind==='dir' || !f.handle) return;
   if(!(window.ndNative && window.ndNative.isDesktopApp)){ toast('Opening in your default app is available in the installed desktop app.'); return; }
   try{
     const file=await f.handle.getFile();
     const r=await window.ndNative.openFile(file);
-    if(r && r.ok){ toast('Opening '+f.name+' in your default app\u2026'); }
-    else { toast('Could not open the file'+(r&&r.reason?': '+r.reason:'')+'.'); }
+    if(r && r.ok){ toast('Opening '+f.name+' in your default app…'); return; }
+  }catch(_){ }
+  const root=await ndEnsureDeskRoot();
+  if(!root) return;
+  const base=root.replace(/\//g,'\\').replace(/\\+$/,'');
+  const rel=app.path.map(p=>p.name).concat(f.name).join('\\');
+  const abs=base+'\\'+rel;
+  try{
+    const r2=await window.ndNative.openPathAbsolute(abs);
+    if(r2 && r2.ok){ toast('Opening '+f.name+' in your default app…'); }
+    else { try{ localStorage.removeItem(deskRootKey()); }catch(_){ } toast('Could not open the file. Pick the folder again next time, or check it still exists.'); }
   }catch(e){ console.error('open external failed',e); toast('Could not open the file.'); }
 }
 /* ---------- combine PDFs + page organiser (reorder / rotate / delete / split) ---------- */
@@ -2223,10 +2242,11 @@ function openAnnotPop(a, el, layer){
   setTimeout(()=>document.addEventListener('mousedown',_annPopOut), 0);
 }
 function releasePdfHost(host){ if(!host) return; try{ if(host._ndIO){ host._ndIO.disconnect(); host._ndIO=null; } }catch(_){ } try{ if(host._ndPdf){ host._ndPdf.destroy(); host._ndPdf=null; } }catch(_){ } }
-async function renderPdfInto(host, file, zoom, onPage){
+async function renderPdfInto(host, file, zoom, onPage, rotation){
   try{ if(host._ndIO){ host._ndIO.disconnect(); host._ndIO=null; } }catch(_){ }
   try{ if(host._ndPdf){ host._ndPdf.destroy(); host._ndPdf=null; } }catch(_){ }
   zoom = (zoom && zoom>0) ? zoom : 1;
+  let rot=(((rotation|0)%360)+360)%360;
   host.innerHTML='<div class="placeholder"><div class="ph-card"><h3>Opening PDF…</h3></div></div>';
   let pdf;
   try{ const buf=await file.arrayBuffer(); pdf=await pdfjsLib.getDocument({data:buf, disableAutoFetch:true, disableStream:true}).promise; }
@@ -2236,14 +2256,14 @@ async function renderPdfInto(host, file, zoom, onPage){
   const base=Math.min(host.clientWidth-24, 1000);
   const width=Math.max(140, Math.round(base*zoom));
   const first=await pdf.getPage(1);
-  const s1=width/first.getViewport({scale:1}).width;
-  const estH=Math.round(first.getViewport({scale:s1}).height);
+  const s1=width/first.getViewport({scale:1, rotation:rot}).width;
+  const estH=Math.round(first.getViewport({scale:s1, rotation:rot}).height);
   const renderPage=async(slot)=>{
     if(!slot || slot.dataset.done) return; slot.dataset.done='1';
     const p=+slot.dataset.p;
     try{
       const page = (p===1) ? first : await pdf.getPage(p);
-      const s=width/page.getViewport({scale:1}).width; const vp=page.getViewport({scale:s});
+      const s=width/page.getViewport({scale:1, rotation:rot}).width; const vp=page.getViewport({scale:s, rotation:rot});
       const cv=document.createElement('canvas'); cv.className='pdfpage'; cv.width=Math.round(vp.width); cv.height=Math.round(vp.height);
       slot.replaceChildren(cv); slot.style.height='auto'; slot.classList.add('rendered');
       await page.render({canvasContext:cv.getContext('2d'), viewport:vp}).promise;
@@ -2263,9 +2283,9 @@ async function renderPdfInto(host, file, zoom, onPage){
 }
 async function viewPdf(file, zoom){
   const host=$('#viewer'); host.className='viewer pdfview';
-  app.pdfFile=file; app.pdfZoom=(zoom&&zoom>0)?zoom:1;
+  app.pdfFile=file; app.pdfZoom=(zoom&&zoom>0)?zoom:1; app.pdfRotation=0;
   app.annotDocKey = app.current ? relFromPath(app.path, app.current.name) : null;
-  const r=await renderPdfInto(host, file, app.pdfZoom, paintAnnotLayer);
+  const r=await renderPdfInto(host, file, app.pdfZoom, paintAnnotLayer, app.pdfRotation);
   if(!r){ return; }
   app.pdfSlots=r.slots; app.pdfTotal=r.total; app.pdfPage=1;
   const nav=$('#pdfNav'); if(nav){ $('#pnTotal').textContent=r.total; $('#pnInput').value=1; updateZoomLabel(); nav.classList.remove('hide'); }
@@ -2277,8 +2297,15 @@ async function setViewerZoom(z){
   if(z===app.pdfZoom){ updateZoomLabel(); return; }
   const page=pdfCurrentPage(); app.pdfZoom=z; updateZoomLabel();
   const host=$('#viewer');
-  const r=await renderPdfInto(host, app.pdfFile, z);
+  const r=await renderPdfInto(host, app.pdfFile, z, null, app.pdfRotation);
   if(r){ app.pdfSlots=r.slots; app.pdfTotal=r.total; const inp=$('#pnInput'); requestAnimationFrame(()=>{ scrollToPage(host, r.slots, page); if(inp&&document.activeElement!==inp) inp.value=page; }); }
+}
+async function rotateViewer(){
+  if(!app.pdfFile) return;
+  app.pdfRotation=(((app.pdfRotation||0)+90)%360+360)%360;
+  const host=$('#viewer'); const page=pdfCurrentPage();
+  const r=await renderPdfInto(host, app.pdfFile, app.pdfZoom, paintAnnotLayer, app.pdfRotation);
+  if(r){ app.pdfSlots=r.slots; app.pdfTotal=r.total; requestAnimationFrame(()=>{ scrollToPage(host, r.slots, page); const inp=$('#pnInput'); if(inp&&document.activeElement!==inp) inp.value=page; }); }
 }
 function pageFromScroll(host, slots){
   if(!slots||!slots.length) return 1; const hostTop=host.getBoundingClientRect().top; let ans=1;
@@ -2996,6 +3023,7 @@ renderTools();
     if(zo) zo.onclick=()=>{ setViewerZoom((app.pdfZoom||1)-0.25); $('#viewer').focus({preventScroll:true}); };
     if(zi) zi.onclick=()=>{ setViewerZoom((app.pdfZoom||1)+0.25); $('#viewer').focus({preventScroll:true}); };
     if(zl) zl.onclick=()=>{ setViewerZoom(1); $('#viewer').focus({preventScroll:true}); };
+    const rotb=$('#pnRotate'); if(rotb) rotb.onclick=()=>{ rotateViewer(); $('#viewer').focus({preventScroll:true}); };
     inp.onfocus=()=>inp.select(); }
 })();
 

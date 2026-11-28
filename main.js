@@ -19,6 +19,19 @@ ipcMain.handle('nd-open-path', async (_e, p) => {
   }
 });
 
+// Native folder picker, returns the chosen folder's absolute path (or '').
+ipcMain.handle('nd-pick-folder', async (_e, label) => {
+  try {
+    const r = await dialog.showOpenDialog(mainWindow, {
+      title: label ? ('Select the folder you opened in NetDockets: ' + label) : 'Select the folder you opened in NetDockets',
+      properties: ['openDirectory']
+    });
+    return (r && !r.canceled && r.filePaths && r.filePaths[0]) ? r.filePaths[0] : '';
+  } catch (e) {
+    return '';
+  }
+});
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1400,
@@ -39,6 +52,9 @@ function createWindow() {
 
   // No application menu bar: this is a focused single-screen tool.
   Menu.setApplicationMenu(null);
+
+  // Open maximized (fills the screen) by default.
+  mainWindow.maximize();
 
   mainWindow.loadFile(path.join(__dirname, 'renderer', 'index.html'));
 

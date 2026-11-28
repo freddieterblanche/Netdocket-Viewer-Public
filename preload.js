@@ -15,5 +15,9 @@ contextBridge.exposeInMainWorld('ndNative', {
     } catch (e) {
       return { ok: false, reason: String((e && e.message) || e) };
     }
-  }
+  },
+  // Open an absolute OS path. Used when a File carries no path (File System Access files).
+  openPathAbsolute: (p) => ipcRenderer.invoke('nd-open-path', String(p || '')),
+  // Native folder picker that returns the chosen folder's absolute path.
+  pickFolderPath: (label) => ipcRenderer.invoke('nd-pick-folder', String(label || ''))
 });
