@@ -1,10 +1,10 @@
 name: Build and release
 
-# Triggers when you push a version tag, e.g. v1.0.0
 on:
   push:
-    tags:
-      - 'v*'
+    branches:
+      - main
+  workflow_dispatch:
 
 permissions:
   contents: write   # lets electron-builder create the GitHub Release
