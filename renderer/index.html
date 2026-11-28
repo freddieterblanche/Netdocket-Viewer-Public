@@ -294,15 +294,16 @@
 
   /* viewer */
   .viewer-wrap{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--bg);position:relative}
-  .pdfnav{position:absolute;bottom:18px;left:50%;transform:translateX(-50%);z-index:20;display:flex;align-items:center;gap:4px;background:rgba(22,34,61,.92);color:#fff;border-radius:24px;padding:5px 7px;box-shadow:0 6px 20px rgba(20,34,61,.32);backdrop-filter:blur(4px)}
-  .pdfnav .pn-btn{width:30px;height:30px;border:0;background:transparent;color:#fff;border-radius:50%;cursor:pointer;display:flex;align-items:center;justify-content:center}
+  .pdfnav{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);z-index:20;display:flex;align-items:center;gap:2px;background:rgba(22,34,61,.92);color:#fff;border-radius:18px;padding:3px 10px;box-shadow:0 6px 20px rgba(20,34,61,.32);backdrop-filter:blur(4px)}
+  .pdfnav .pn-btn{width:26px;height:26px;border:0;background:transparent;color:#fff;border-radius:50%;cursor:pointer;display:flex;align-items:center;justify-content:center}
   .pdfnav .pn-btn:hover{background:rgba(255,255,255,.16)}
-  .pdfnav .pn-page{display:flex;align-items:center;gap:5px;font-size:12.5px;font-weight:600;padding:0 4px}
-  .pdfnav .pn-page input{width:42px;text-align:center;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.12);color:#fff;border-radius:6px;padding:4px 4px;font:inherit;font-size:12.5px;font-variant-numeric:tabular-nums;outline:none}
+  .pdfnav .pn-page{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;padding:0 6px;white-space:nowrap}
+  .pdfnav .pn-page input{width:42px;text-align:center;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.12);color:#fff;border-radius:6px;padding:3px 4px;font:inherit;font-size:12.5px;font-variant-numeric:tabular-nums;outline:none}
   .pdfnav .pn-page input:focus{border-color:#fff;background:rgba(255,255,255,.2)}
-  .pdfnav .pn-page b{font-variant-numeric:tabular-nums}
-  .pdfnav .pn-sep{width:1px;height:20px;background:rgba(255,255,255,.22);margin:0 3px;flex:none}
-  .pdfnav .pn-zoom{min-width:46px;height:28px;border:1px solid rgba(255,255,255,.28);background:rgba(255,255,255,.1);color:#fff;border-radius:7px;font:inherit;font-size:12px;font-weight:600;cursor:pointer;font-variant-numeric:tabular-nums;padding:0 4px}
+  .pdfnav .pn-page b{font-variant-numeric:tabular-nums;white-space:nowrap}
+  .pdfnav .pn-page span{white-space:nowrap;display:inline-flex;align-items:center;gap:3px}
+  .pdfnav .pn-sep{width:1px;height:16px;background:rgba(255,255,255,.22);margin:0 2px;flex:none}
+  .pdfnav .pn-zoom{min-width:40px;height:24px;border:1px solid rgba(255,255,255,.28);background:rgba(255,255,255,.1);color:#fff;border-radius:6px;font:inherit;font-size:11.5px;font-weight:600;cursor:pointer;font-variant-numeric:tabular-nums;padding:0 4px}
   .pdfnav .pn-zoom:hover{background:rgba(255,255,255,.2)}
   .pdfnav .pn-btn.on{background:rgba(255,255,255,.3)}
   .pdfslot{position:relative}

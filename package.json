@@ -1,7 +1,7 @@
 {
   "name": "netdockets-viewer",
   "productName": "NetDockets Viewer",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "description": "View, preview and quickly rename legal documents in OneDrive matter folders, without the Windows preview block.",
   "author": "Terblanche Inc.",
   "license": "UNLICENSED",
