@@ -2,12 +2,24 @@
 // Loads the renderer (the single-file app) in a desktop window and wires up
 // auto-update from GitHub Releases via electron-updater.
 
-const { app, BrowserWindow, shell, dialog, Menu, session, ipcMain } = require('electron');
+const { app, BrowserWindow, shell, dialog, Menu, session, ipcMain, nativeImage } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { autoUpdater } = require('electron-updater');
 
 let mainWindow = null;
+let dragIcon = null;
+// 1x1 transparent PNG, a guaranteed-valid fallback (startDrag requires a non-empty icon).
+const FALLBACK_ICON = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+function getDragIcon() {
+  if (dragIcon) return dragIcon;
+  try {
+    let img = nativeImage.createFromPath(path.join(__dirname, 'build', 'icon.ico'));
+    if (img && !img.isEmpty()) { dragIcon = img.resize({ width: 48, height: 48 }); return dragIcon; }
+  } catch (_) {}
+  try { dragIcon = nativeImage.createFromDataURL(FALLBACK_ICON); } catch (_) {}
+  return dragIcon;
+}
 
 // Open a file on disk in the OS default app (e.g. the default PDF app), so the
 // user can edit or comment and have it save back to the same file.
@@ -83,6 +95,36 @@ app.on('before-quit', () => {
     try { fs.unlinkSync(rec.fp); } catch (_) {}
   }
   ndWatches.clear();
+  for (const fp of ndDragFiles) { try { fs.unlinkSync(fp); } catch (_) {} }
+  ndDragFiles.clear();
+});
+
+// --- Native drag-out: stage a real file, then start an OS drag so the user can
+// drop it into other apps (Claude, Explorer, email) exactly like from Explorer.
+const ndDragFiles = new Set();
+ipcMain.handle('nd-stage-drag', async (_e, payload) => {
+  try {
+    const name = String((payload && payload.name) || 'file');
+    const data = payload && payload.data;
+    if (!data) return { ok: false };
+    const dir = path.join(app.getPath('temp'), 'netdockets-drag');
+    fs.mkdirSync(dir, { recursive: true });
+    const safe = name.replace(/[\\/:*?"<>|]+/g, '_');
+    const fp = path.join(dir, safe);
+    fs.writeFileSync(fp, Buffer.from(data));
+    ndDragFiles.add(fp);
+    return { ok: true, path: fp };
+  } catch (e) {
+    return { ok: false, reason: String((e && e.message) || e) };
+  }
+});
+ipcMain.on('nd-start-drag', (e, filePath) => {
+  try {
+    if (!filePath || !fs.existsSync(filePath)) return;
+    const icon = getDragIcon();
+    if (!icon) return;
+    e.sender.startDrag({ file: filePath, icon: icon });
+  } catch (_) { /* drag not possible right now */ }
 });
 
 function createWindow() {

@@ -1042,7 +1042,17 @@ function renderFlatten(list){
 let moveDragName=null, _moveOut=null;
 let _dragOut=null;
 function mimeFor(name){ const e=ext(name); return ({pdf:'application/pdf',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',doc:'application/msword',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',xls:'application/vnd.ms-excel',msg:'application/vnd.ms-outlook',eml:'message/rfc822',txt:'text/plain',rtf:'application/rtf',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',gif:'image/gif',webp:'image/webp'}[e]||'application/octet-stream'); }
-function prepDragOut(f){ if(!f || f.kind==='dir' || !f.handle) return; if(_dragOut){ try{ URL.revokeObjectURL(_dragOut.url); }catch(_){ } _dragOut=null; } try{ f.handle.getFile().then(file=>{ _dragOut={ url:URL.createObjectURL(file), name:f.name, mime:(file.type||mimeFor(f.name)) }; }).catch(()=>{}); }catch(_){ } }
+let _ndDrag=null;   // { name, path } staged real file for native drag-out
+function prepDragOut(f){
+  if(!f || f.kind==='dir' || !f.handle) return;
+  if(_dragOut){ try{ URL.revokeObjectURL(_dragOut.url); }catch(_){ } _dragOut=null; }
+  try{ f.handle.getFile().then(file=>{ _dragOut={ url:URL.createObjectURL(file), name:f.name, mime:(file.type||mimeFor(f.name)) }; }).catch(()=>{}); }catch(_){ }
+  // Stage a real file so the OS drag can carry it into other apps (desktop app only).
+  if(window.ndNative && window.ndNative.stageForDrag){
+    _ndDrag=null;
+    try{ f.handle.getFile().then(async file=>{ const buf=await file.arrayBuffer(); const r=await window.ndNative.stageForDrag(f.name, new Uint8Array(buf)); if(r && r.ok && r.path) _ndDrag={ name:f.name, path:r.path }; }).catch(()=>{}); }catch(_){ }
+  }
+}
 function clearMoveTargets(){ document.querySelectorAll('.movetarget').forEach(x=>x.classList.remove('movetarget')); }
 async function moveHandle(handle, srcDir, srcName, destDir, destName){
   const sameSpot = (srcDir===destDir && srcName.toLowerCase()===destName.toLowerCase());
@@ -1985,6 +1995,9 @@ function renderFiles(){
       </div>`}`;
     el.querySelector('.fmeta').onclick=e=>rowClick(f,e);
     el.querySelector('.tico').onclick=e=>rowClick(f,e);
+    if(f.kind!=='dir' && window.ndNative && window.ndNative.isDesktopApp){
+      el.ondblclick=e=>{ e.preventDefault(); openExternallyFile(f); };
+    }
     if(!app.localMode){
       const sb=el.querySelector('.selbox'); if(sb) sb.onclick=e=>{ e.stopPropagation(); if(app.selected.has(f.name)) app.selected.delete(f.name); else app.selected.add(f.name); _selAnchor=f.name; const st=list.scrollTop; renderFiles(); list.scrollTop=st; };
       const tg=el.querySelector('[data-tag]'); if(tg) tg.onclick=e=>{ e.stopPropagation(); openTagEditor(rel, tg); };
@@ -1996,7 +2009,13 @@ function renderFiles(){
     if(!app.localMode){
       el.draggable=true;
       el.addEventListener('mousedown',()=>prepDragOut(f));
-      el.addEventListener('dragstart',e=>{ moveDragName=f.name; e.dataTransfer.effectAllowed='copyMove'; try{e.dataTransfer.setData('application/x-netdockets',f.name);}catch(_){ } if(_dragOut && _dragOut.name===f.name){ try{ e.dataTransfer.setData('DownloadURL', _dragOut.mime+':'+_dragOut.name+':'+_dragOut.url); }catch(_){ } } });
+      el.addEventListener('dragstart',e=>{
+        // Native drag-out into other apps (like Explorer). Hold Alt to drag within
+        // NetDockets instead (to move a file into a subfolder).
+        if(f.kind!=='dir' && !e.altKey && window.ndNative && window.ndNative.startDragOut && _ndDrag && _ndDrag.name===f.name && _ndDrag.path){
+          e.preventDefault(); window.ndNative.startDragOut(_ndDrag.path); return;
+        }
+        moveDragName=f.name; e.dataTransfer.effectAllowed='copyMove'; try{e.dataTransfer.setData('application/x-netdockets',f.name);}catch(_){ } if(_dragOut && _dragOut.name===f.name){ try{ e.dataTransfer.setData('DownloadURL', _dragOut.mime+':'+_dragOut.name+':'+_dragOut.url); }catch(_){ } } });
       el.addEventListener('dragend',()=>{ moveDragName=null; clearMoveTargets(); });
       if(f.kind==='dir'){
         el.addEventListener('dragover',e=>{ if(!moveDragName || moveDragName===f.name)return; e.preventDefault(); el.classList.add('movetarget'); });
@@ -2058,8 +2077,8 @@ if(window.ndNative && window.ndNative.onExternalChanged){
     }catch(e){ console.error('write-back failed',e); const nm=(ndExternal[msg&&msg.token]||{}).name||'the file'; toast('Could not save changes back to '+nm+'.'); }
   });
 }
-async function openCurrentExternally(){
-  const f=app.current; if(!f || f.kind==='dir' || !f.handle) return;
+async function openExternallyFile(f){
+  if(!f || f.kind==='dir' || !f.handle) return;
   if(!(window.ndNative && window.ndNative.openExternalCopy)){ toast('Opening in your default app is available in the installed desktop app.'); return; }
   try{
     const file=await f.handle.getFile();
@@ -2069,6 +2088,7 @@ async function openCurrentExternally(){
     else { toast('Could not open the file'+(r&&r.reason?': '+r.reason:'')+'.'); }
   }catch(e){ console.error('open external failed',e); toast('Could not open the file.'); }
 }
+function openCurrentExternally(){ return openExternallyFile(app.current); }
 /* ---------- combine PDFs + page organiser (reorder / rotate / delete / split) ---------- */
 let _poModal=null;
 function closePO(){ if(_poModal){ _poModal.remove(); _poModal=null; } }
