@@ -2,7 +2,7 @@
 // Loads the renderer (the single-file app) in a desktop window and wires up
 // auto-update from GitHub Releases via electron-updater.
 
-const { app, BrowserWindow, shell, dialog, Menu, session, ipcMain, nativeImage } = require('electron');
+const { app, BrowserWindow, shell, dialog, Menu, session, ipcMain, nativeImage, clipboard } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { autoUpdater } = require('electron-updater');
@@ -118,6 +118,8 @@ ipcMain.handle('nd-stage-drag', async (_e, payload) => {
     return { ok: false, reason: String((e && e.message) || e) };
   }
 });
+ipcMain.handle('nd-copy-text', (_e, text) => { try { clipboard.writeText(String(text || '')); return { ok: true }; } catch (e) { return { ok: false }; } });
+
 ipcMain.on('nd-start-drag', (e, filePath) => {
   try {
     if (!filePath || !fs.existsSync(filePath)) return;

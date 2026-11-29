@@ -443,6 +443,21 @@
     .files-tools,.propsbar{gap:7px}
     .menu,.move-menu,.tag-menu,.matter-menu{max-width:calc(100vw - 20px)}
   }
+  .ctx{position:fixed;z-index:200;min-width:236px;max-width:300px;background:#fff;border:1px solid var(--line-2);border-radius:11px;box-shadow:0 12px 36px rgba(20,34,61,.24);padding:5px;font-size:13px;color:var(--ink);user-select:none}
+  .ctx-icons{display:flex;gap:2px;padding:3px 2px 7px;border-bottom:1px solid var(--line);margin-bottom:4px}
+  .ctx-ic{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;padding:7px 2px;border-radius:8px;cursor:pointer;color:var(--ink);font-size:10.5px;text-align:center}
+  .ctx-ic .icon{width:17px;height:17px;color:var(--clio)}
+  .ctx-ic:hover{background:var(--bg)}
+  .ctx-ic.danger .icon{color:#C8432F}
+  .ctx-ic.danger:hover{background:#FCECEC}
+  .ctx-ic.disabled{opacity:.33;pointer-events:none}
+  .ctx-item{display:flex;align-items:center;gap:11px;padding:7px 10px;border-radius:7px;cursor:pointer;white-space:nowrap}
+  .ctx-item .icon{width:17px;height:17px;color:var(--muted);flex:none}
+  .ctx-item:hover{background:var(--bg)}
+  .ctx-item.disabled{opacity:.4;pointer-events:none}
+  .ctx-item.danger:hover{background:#FCECEC;color:#C8432F}
+  .ctx-item .ci-key{margin-left:auto;color:var(--faint);font-size:11px;padding-left:20px}
+  .ctx-sep{height:1px;background:var(--line);margin:4px 4px}
 </style>
 </head>
 <body>
@@ -2010,21 +2025,26 @@ function renderFiles(){
       el.draggable=true;
       el.addEventListener('mousedown',()=>prepDragOut(f));
       el.addEventListener('dragstart',e=>{
-        // Native drag-out into other apps (like Explorer). Hold Alt to drag within
-        // NetDockets instead (to move a file into a subfolder).
-        if(f.kind!=='dir' && !e.altKey && window.ndNative && window.ndNative.startDragOut && _ndDrag && _ndDrag.name===f.name && _ndDrag.path){
+        // Dropping onto a NetDockets folder MOVES (handled below via moveDragName);
+        // dropping into another app (Claude, email, Explorer) COPIES, because the OS
+        // carries a temp copy and the original matter file is never touched.
+        moveDragName=f.name;
+        if(f.kind!=='dir' && window.ndNative && window.ndNative.startDragOut && _ndDrag && _ndDrag.name===f.name && _ndDrag.path){
           e.preventDefault(); window.ndNative.startDragOut(_ndDrag.path); return;
         }
-        moveDragName=f.name; e.dataTransfer.effectAllowed='copyMove'; try{e.dataTransfer.setData('application/x-netdockets',f.name);}catch(_){ } if(_dragOut && _dragOut.name===f.name){ try{ e.dataTransfer.setData('DownloadURL', _dragOut.mime+':'+_dragOut.name+':'+_dragOut.url); }catch(_){ } } });
+        e.dataTransfer.effectAllowed='copyMove'; try{e.dataTransfer.setData('application/x-netdockets',f.name);}catch(_){ } if(_dragOut && _dragOut.name===f.name){ try{ e.dataTransfer.setData('DownloadURL', _dragOut.mime+':'+_dragOut.name+':'+_dragOut.url); }catch(_){ } } });
       el.addEventListener('dragend',()=>{ moveDragName=null; clearMoveTargets(); });
       if(f.kind==='dir'){
         el.addEventListener('dragover',e=>{ if(!moveDragName || moveDragName===f.name)return; e.preventDefault(); el.classList.add('movetarget'); });
         el.addEventListener('dragleave',()=>el.classList.remove('movetarget'));
         el.addEventListener('drop',e=>{ if(!moveDragName || moveDragName===f.name)return; e.preventDefault(); el.classList.remove('movetarget'); const destPath=app.path.concat([{name:f.name,handle:f.handle}]);
           const multi = app.selected.has(moveDragName) && app.selected.size>1;
-          const src=app.files.find(x=>x.name===moveDragName); moveDragName=null;
-          if(multi) moveManyTo(selectedEntries().filter(x=>x.name!==f.name), f.handle, destPath);
-          else if(src) moveEntryTo(src, f.handle, destPath); });
+          const src=app.files.find(x=>x.name===moveDragName); const copy=e.ctrlKey; moveDragName=null;
+          const set = multi ? selectedEntries().filter(x=>x.name!==f.name) : (src?[src]:[]);
+          if(!set.length) return;
+          if(copy){ copyEntriesTo(set, f.handle, destPath); }
+          else if(multi){ moveManyTo(set, f.handle, destPath); }
+          else { moveEntryTo(set[0], f.handle, destPath); } });
       }
     }
     return el;
@@ -2032,6 +2052,178 @@ function renderFiles(){
   if(app.groupByYear){ renderGroupedFiles(list, rows, buildRow); } else { rows.forEach(f=>list.appendChild(buildRow(f))); }
   setNav(rows, false); if(app.navIndex>=0) highlightNav(app.navIndex);
 }
+/* ---------- Explorer-style clipboard + right-click menu ---------- */
+let _clip=null;   // { op:'copy'|'cut', items:[{name,handle,kind}], fromDir, fromPath }
+async function copyFileInto(srcHandle, destDir){
+  const file=await srcHandle.getFile();
+  let name=srcHandle.name||file.name; const b=baseName(name), e=ext(name); let i=2, nm=name;
+  while(await dirHasFile(destDir,nm)){ nm=b+' ('+i+')'+(e?('.'+e):''); i++; }
+  const nh=await destDir.getFileHandle(nm,{create:true});
+  const w=await nh.createWritable(); await w.write(await file.arrayBuffer()); await w.close();
+  return nm;
+}
+async function ndCopyDirInto(srcDir, destParent, name){
+  let nm=name, i=2;
+  const exists=async n=>{ try{ await destParent.getDirectoryHandle(n); return true; }catch(_){ return false; } };
+  while(await exists(nm)){ nm=name+' ('+i+')'; i++; }
+  const nd=await destParent.getDirectoryHandle(nm,{create:true});
+  for await(const [cn,ch] of srcDir.entries()){
+    if(ch.kind==='file') await copyFileInto(ch, nd);
+    else if(ch.kind==='directory') await ndCopyDirInto(ch, nd, cn);
+  }
+  return nm;
+}
+async function copyEntriesTo(entries, destDir, destPathArr){
+  if(!entries||!entries.length||!destDir) return;
+  setStatus('Copying…','busy');
+  try{
+    for(const f of entries){ if(f.kind==='dir') await ndCopyDirInto(f.handle, destDir, f.name); else await copyFileInto(f.handle, destDir); }
+    await loadDir(app.dir); afterFolderChange(); setStatus('','');
+    toast('Copied '+entries.length+' item'+(entries.length>1?'s':'')+(destPathArr?' to '+destPathArr[destPathArr.length-1].name:''));
+  }catch(e){ console.error(e); setStatus('Copy failed','err'); toast('Could not copy — '+(e.message||'')); await loadDir(app.dir); renderFiles(); renderTools(); }
+}
+function setClip(op, entries){
+  if(!entries||!entries.length) return;
+  _clip={ op, items:entries.map(f=>({name:f.name,handle:f.handle,kind:f.kind})), fromDir:app.dir, fromPath:app.path.slice() };
+  renderFiles();
+  toast((op==='cut'?'Cut ':'Copied ')+entries.length+' item'+(entries.length>1?'s':'')+'. Go to a folder and choose Paste.');
+}
+async function doPaste(destDir, destPathArr){
+  if(!_clip||!_clip.items.length){ toast('Nothing to paste.'); return; }
+  const {op, items, fromDir}=_clip;
+  if(op==='cut' && fromDir && destDir){ try{ if(fromDir.isSameEntry && await fromDir.isSameEntry(destDir)){ toast('Those items are already in this folder.'); return; } }catch(_){ } }
+  setStatus(op==='cut'?'Moving…':'Pasting…','busy');
+  try{
+    for(const it of items){
+      if(it.kind==='dir'){ await ndCopyDirInto(it.handle, destDir, it.name); if(op==='cut'&&fromDir){ try{ await fromDir.removeEntry(it.name,{recursive:true}); }catch(_){ } } }
+      else { await copyFileInto(it.handle, destDir); if(op==='cut'&&fromDir){ try{ await fromDir.removeEntry(it.name); }catch(_){ } } }
+    }
+    if(op==='cut') _clip=null;
+    await loadDir(app.dir); afterFolderChange(); setStatus('','');
+    toast((op==='cut'?'Moved ':'Pasted ')+items.length+' item'+(items.length>1?'s':'')+(destPathArr?' to '+destPathArr[destPathArr.length-1].name:''));
+  }catch(e){ console.error(e); setStatus('Paste failed','err'); toast('Could not paste — '+(e.message||'')); await loadDir(app.dir); renderFiles(); renderTools(); }
+}
+function ctxTargets(f){ if(f && f.kind!=='dir' && app.selected.has(f.name) && app.selected.size>1) return selectedEntries(); return f?[f]:[]; }
+async function ctxCopyPath(f){
+  const base=getDeskRoot();
+  let abs;
+  if(base){ abs=base.replace(/\//g,'\\').replace(/\\+$/,'')+'\\'+app.path.slice(1).map(p=>p.name).concat(f.name).join('\\'); }
+  else abs=app.path.map(p=>p.name).concat(f.name).join('\\');
+  if(window.ndNative && window.ndNative.copyText){ await window.ndNative.copyText(abs); toast('Path copied.'); }
+  else { try{ await navigator.clipboard.writeText(abs); toast('Path copied.'); }catch(_){ toast('Could not copy path.'); } }
+}
+function ctxProps(f){
+  const rows=[['Name',f.name],['Type', f.kind==='dir'?'Folder':(ext(f.name)?ext(f.name).toUpperCase()+' file':'File')],['Location', app.path.map(p=>p.name).join(' \\ ')]];
+  f.handle && f.kind!=='dir' && f.handle.getFile().then(file=>{
+    rows.push(['Size', fmtSize(file.size)]); rows.push(['Modified', new Date(file.lastModified).toLocaleString()]);
+    showProps(rows);
+  }).catch(()=>showProps(rows));
+  if(f.kind==='dir') showProps(rows);
+}
+function fmtSize(n){ if(n<1024)return n+' B'; if(n<1048576)return (n/1024).toFixed(1)+' KB'; return (n/1048576).toFixed(2)+' MB'; }
+function showProps(rows){
+  closeCtx();
+  const back=document.createElement('div'); back.className='modal-back'; back.id='propsModal';
+  back.innerHTML='<div class="modal" style="max-width:440px"><div class="modal-h"><h3>Properties</h3></div><div class="modal-b"><table style="width:100%;font-size:13px;border-collapse:collapse">'+rows.map(r=>'<tr><td style="color:var(--muted);padding:5px 10px 5px 0;vertical-align:top;white-space:nowrap">'+esc(r[0])+'</td><td style="padding:5px 0;word-break:break-word">'+esc(r[1])+'</td></tr>').join('')+'</table></div><div class="modal-f"><div class="spacer"></div><button class="fbtn go" data-close>Close</button></div></div>';
+  document.body.appendChild(back);
+  back.querySelector('[data-close]').onclick=()=>back.remove();
+  back.addEventListener('mousedown',e=>{ if(e.target===back) back.remove(); });
+}
+let _ctxEl=null;
+function closeCtx(){ if(_ctxEl){ _ctxEl.remove(); _ctxEl=null; } }
+function ctxPlace(el,x,y){
+  document.body.appendChild(el);
+  const w=el.offsetWidth, h=el.offsetHeight, vw=innerWidth, vh=innerHeight;
+  el.style.left=Math.max(6, Math.min(x, vw-w-6))+'px';
+  el.style.top=Math.max(6, Math.min(y, vh-h-6))+'px';
+}
+const CTI={ cut:'M9 7a2 2 0 1 1-4 0a2 2 0 0 1 4 0|M9 17a2 2 0 1 1-4 0a2 2 0 0 1 4 0|M7.6 9.4L19 19|M7.6 14.6L19 5',
+  copy:'M9 9h10v10H9z|M5 15V5h10', ren:'M4 20h4L18 10l-4-4L4 16z|M14 6l4 4', del:'M6 7h12M9 7V5h6v2M8 7l1 12h6l1-12',
+  open:'M3 7a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z',
+  ext:'M14 3h7v7|M10 14L21 3|M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5',
+  paste:'M8 4h8a1 1 0 0 1 1 1v15a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z|M9 4V3h6v1', path:'M4 7h16M4 12h11M4 17h7',
+  info:'M12 8h.01M11 11h1v5h1', nf:'M3 7a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z|M12 11v4|M10 13h4',
+  refr:'M4 4v6h6M20 20v-6h-6|M20 9a8 8 0 0 0-14-3L4 8M4 15a8 8 0 0 0 14 3l2-2' };
+function ctxItem(icon,label,key,fn,danger){ return {icon,label,key:key||'',fn,danger:!!danger}; }
+function renderCtx(x,y, iconRow, items){
+  closeCtx();
+  const el=document.createElement('div'); el.className='ctx';
+  let html='';
+  if(iconRow && iconRow.length){ html+='<div class="ctx-icons">'+iconRow.map((it,i)=>'<div class="ctx-ic'+(it.danger?' danger':'')+(it.disabled?' disabled':'')+'" data-ir="'+i+'" title="'+esc(it.label)+'">'+ic(it.icon,17)+'<span>'+esc(it.label)+'</span></div>').join('')+'</div>'; }
+  items.forEach((it,i)=>{ if(it==='sep'){ html+='<div class="ctx-sep"></div>'; return; } html+='<div class="ctx-item'+(it.danger?' danger':'')+(it.disabled?' disabled':'')+'" data-it="'+i+'">'+ic(it.icon,17)+'<span>'+esc(it.label)+'</span>'+(it.key?'<span class="ci-key">'+esc(it.key)+'</span>':'')+'</div>'; });
+  el.innerHTML=html; _ctxEl=el; ctxPlace(el,x,y);
+  (iconRow||[]).forEach((it,i)=>{ const n=el.querySelector('[data-ir="'+i+'"]'); if(n&&it.fn) n.onclick=ev=>{ ev.stopPropagation(); closeCtx(); it.fn(); }; });
+  items.forEach((it,i)=>{ if(it==='sep')return; const n=el.querySelector('[data-it="'+i+'"]'); if(n&&it.fn) n.onclick=ev=>{ ev.stopPropagation(); closeCtx(); it.fn(); }; });
+}
+function openCtx(x,y,f){
+  const tg=ctxTargets(f); const multi=tg.length>1; const isDir=f.kind==='dir'; const canPaste=!!(_clip&&_clip.items.length);
+  const iconRow=[
+    ctxItem(CTI.cut,'Cut','',()=>setClip('cut',tg)),
+    ctxItem(CTI.copy,'Copy','',()=>setClip('copy',tg)),
+    Object.assign(ctxItem(CTI.ren,'Rename','',()=>{ const row=document.querySelector('.frow[data-n="'+cssesc(f.name)+'"]'); startRename(f,row); }),{disabled:multi}),
+    ctxItem(CTI.del,'Delete','',()=>ctxDelete(tg),true)
+  ];
+  const items=[];
+  if(isDir){ items.push(ctxItem(CTI.open,'Open','Enter',()=>enterDir(f))); }
+  else {
+    items.push(ctxItem(CTI.open,'Open','',()=>openFile(f)));
+    if(window.ndNative&&window.ndNative.isDesktopApp) items.push(ctxItem(CTI.ext,'Open in app','',()=>openExternallyFile(f)));
+  }
+  if(isDir && canPaste){ const dp=app.path.concat([{name:f.name,handle:f.handle}]); items.push(ctxItem(CTI.paste,'Paste into folder','',()=>doPaste(f.handle,dp))); }
+  items.push('sep');
+  if(!multi) items.push(ctxItem(CTI.path,'Copy as path','',()=>ctxCopyPath(f)));
+  if(!multi) items.push(ctxItem(CTI.info,'Properties','',()=>ctxProps(f)));
+  renderCtx(x,y,iconRow,items);
+}
+function openCtxEmpty(x,y){
+  if(!app.dir) return;
+  const canPaste=!!(_clip&&_clip.items.length);
+  const items=[
+    Object.assign(ctxItem(CTI.paste,'Paste',(navigator.platform||'').indexOf('Mac')>=0?'':'Ctrl+V',()=>doPaste(app.dir,app.path)),{disabled:!canPaste}),
+    ctxItem(CTI.nf,'New folder','',()=>createFolder()),
+    ctxItem(CTI.refr,'Refresh','',()=>refreshFileArea())
+  ];
+  renderCtx(x,y,null,items);
+}
+async function ctxDelete(tg){
+  if(!tg.length) return;
+  if(tg.length===1){ return deleteEntry(tg[0]); }
+  if(!confirm('Delete these '+tg.length+' items? This removes them from the folder on disk.')) return;
+  setStatus('Deleting…','busy');
+  try{ for(const f of tg){ try{ await app.dir.removeEntry(f.name,{recursive:f.kind==='dir'}); removeTagKey(relFromPath(app.path,f.name), f.kind==='dir'); }catch(_){ } } saveTagStore();
+    app.selected.clear(); await loadDir(app.dir); afterFolderChange(); setStatus('',''); toast('Deleted '+tg.length+' items');
+  }catch(e){ console.error(e); setStatus('Delete failed','err'); toast('Could not delete — '+(e.message||'')); }
+}
+function cssesc(s){ return String(s).replace(/["\\]/g,'\\$&'); }
+(function initCtxMenu(){
+  const list=$('#fileList'); if(!list) return;
+  list.addEventListener('contextmenu', e=>{
+    if(app.localMode) return;
+    const row=e.target.closest ? e.target.closest('.frow') : null;
+    e.preventDefault();
+    if(row){ const nm=row.dataset.n; const f=app.files.find(x=>x.name===nm); if(f){ openCtx(e.clientX,e.clientY,f); return; } }
+    openCtxEmpty(e.clientX,e.clientY);
+  });
+  document.addEventListener('click', e=>{ if(_ctxEl && !_ctxEl.contains(e.target)) closeCtx(); });
+  document.addEventListener('contextmenu', e=>{ if(_ctxEl && !_ctxEl.contains(e.target) && !(e.target.closest&&e.target.closest('#fileList'))) closeCtx(); });
+  window.addEventListener('blur', closeCtx);
+  document.addEventListener('keydown', e=>{ if(e.key==='Escape') closeCtx(); }, true);
+})();
+(function initFileKeys(){
+  document.addEventListener('keydown', e=>{
+    if(app.localMode || !app.dir) return;
+    const t=e.target; if(t && (t.tagName==='INPUT'||t.tagName==='TEXTAREA'||t.isContentEditable)) return;
+    const hasTextSel = (()=>{ try{ return (window.getSelection()||'').toString().trim().length>0; }catch(_){ return false; } })();
+    const sel=selectedEntries(); const one=app.current;
+    const targets = sel.length? sel : (one?[one]:[]);
+    if((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==='c'){ if(!hasTextSel && targets.length){ e.preventDefault(); setClip('copy',targets); } }
+    else if((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==='x'){ if(!hasTextSel && targets.length){ e.preventDefault(); setClip('cut',targets); } }
+    else if((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==='v'){ if(_clip&&_clip.items.length){ e.preventDefault(); doPaste(app.dir,app.path); } }
+    else if(e.key==='F2'){ const f=targets[0]; if(f){ e.preventDefault(); const row=document.querySelector('.frow[data-n="'+cssesc(f.name)+'"]'); startRename(f,row); } }
+    else if(e.key==='Delete'){ if(targets.length){ e.preventDefault(); ctxDelete(targets); } }
+  });
+})();
+
 function enterDir(f){ app.path.push({name:f.name, handle:f.handle}); listDir(f.handle); }
 
 /* ---------- viewer ---------- */

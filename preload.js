@@ -26,6 +26,7 @@ contextBridge.exposeInMainWorld('ndNative', {
   // Native drag-out: stage a real file on disk, then start an OS drag with it.
   stageForDrag: (name, data) => ipcRenderer.invoke('nd-stage-drag', { name: name, data: data }),
   startDragOut: (filePath) => ipcRenderer.send('nd-start-drag', filePath),
+  copyText: (text) => ipcRenderer.invoke('nd-copy-text', text),
   // App updates.
   getAppVersion: () => ipcRenderer.invoke('nd-app-version'),
   checkForUpdates: () => ipcRenderer.invoke('nd-check-update'),
