@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- NetDockets Viewer - Version 41.0 (2026) | OneDrive matter document manager. v41: a faster, more intuitive way to open your Matters folder, so you no longer navigate a Windows Explorer window every launch. NetDockets now remembers each folder you open and, on start-up, shows a welcome panel with your "00 Matters (TL)" folder as a one-click card: clicking it reopens the folder with just a quick "Allow" prompt (no Explorer), and the matter-search box is focused automatically so you can type a matter name straight away. The first time you open any brand-new folder still uses the OS picker (a browser security requirement), but after that it is one click. Built on v40 page organiser. -->
+<!-- NetDockets Viewer - Version 43.0 (2026) | OneDrive matter document manager. v43: the PDF preview now fits itself to the preview pane. Drag a divider or resize the window and the pages scale with it straight away, then re-render sharp at the new size, keeping your zoom level and page. v42: v42: folder management in the desktop app. New folder, Rename folder and the other name boxes now use an in-app dialog (the desktop app blocks the browser prompt box, so those buttons did nothing). The Matters rail gets a New folder button and a right-click menu on each matter folder: Open, New subfolder, Rename, Delete (delete asks you to type the folder name). Built on v41. v41: v41: a faster, more intuitive way to open your Matters folder, so you no longer navigate a Windows Explorer window every launch. NetDockets now remembers each folder you open and, on start-up, shows a welcome panel with your "00 Matters (TL)" folder as a one-click card: clicking it reopens the folder with just a quick "Allow" prompt (no Explorer), and the matter-search box is focused automatically so you can type a matter name straight away. The first time you open any brand-new folder still uses the OS picker (a browser security requirement), but after that it is one click. Built on v40 page organiser. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -462,7 +462,7 @@
 </head>
 <body>
   <div class="topbar">
-    <div class="brand"><span class="mark"><svg class="icon" viewBox="0 0 24 24"><path d="M4 5h10l6 6v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/><path d="M14 5v6h6"/></svg></span>NetDockets <small>Viewer</small><span class="ver">v41</span></div>
+    <div class="brand"><span class="mark"><svg class="icon" viewBox="0 0 24 24"><path d="M4 5h10l6 6v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/><path d="M14 5v6h6"/></svg></span>NetDockets <small>Viewer</small><span class="ver">v43</span></div>
     <button class="tbtn primary" id="btnOpen" onclick="openRoot()"><svg class="icon sm" viewBox="0 0 24 24"><path d="M3 7a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg>Open Matters folder</button>
     <button class="tbtn ghost hide" id="btnRecent" onclick="toggleRecent(event)" title="Recent Matters roots"><svg class="icon sm" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
     <span class="root-tag" id="rootTag"></span>
@@ -475,7 +475,7 @@
 
   <div class="body">
     <aside class="matters">
-      <div class="col-head"><h2>Matters</h2><button class="fbtn" style="padding:4px 8px" onclick="reloadMatters()" title="Rescan folder"><svg class="icon sm" viewBox="0 0 24 24"><path d="M4 4v6h6M20 20v-6h-6"/><path d="M20 9a8 8 0 0 0-14-3L4 8M4 15a8 8 0 0 0 14 3l2-2"/></svg></button></div>
+      <div class="col-head"><h2>Matters</h2><button class="fbtn" style="padding:4px 8px;margin-left:auto" onclick="ndRailNewFolder()" title="New folder in the Matters folder"><svg class="icon sm" viewBox="0 0 24 24"><path d="M3 7a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M12 11v5M9.5 13.5h5"/></svg></button><button class="fbtn" style="padding:4px 8px" onclick="reloadMatters()" title="Rescan folder"><svg class="icon sm" viewBox="0 0 24 24"><path d="M4 4v6h6M20 20v-6h-6"/><path d="M20 9a8 8 0 0 0-14-3L4 8M4 15a8 8 0 0 0 14 3l2-2"/></svg></button></div>
       <div class="search-wrap">
         <svg class="icon sm sicon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4"/></svg>
         <input id="search" placeholder="Search matters" oninput="onSearch(this.value)" autocomplete="off">
@@ -715,6 +715,22 @@ function emailBadge(name){ return ext(name)==='msg'?'MSG':'EML'; }
 function setStatus(text,mode){ const el=$('#status'); if(!text){ el.className='status'; el.innerHTML=''; return; }
   el.className='status'+(mode==='busy'?' busy':mode==='err'?' err':''); el.innerHTML=`<span class="d"></span>${esc(text)}`; }
 let toastT=null;
+function ndPrompt(msg, def, opts){   // in-app text dialog; Electron does not support window.prompt()
+  opts=opts||{};
+  return new Promise(res=>{
+    const back=document.createElement('div'); back.className='modal-back'; back.style.zIndex='80';
+    back.innerHTML=`<div class="modal" style="max-width:460px"><div class="modal-h"><h3>${esc(opts.title||'NetDockets')}</h3></div><div class="modal-b"><div style="font-size:13px;white-space:pre-wrap;margin-bottom:10px;color:var(--ink)">${esc(msg||'')}</div><input class="ndp-in" style="width:100%;box-sizing:border-box;font:inherit;font-size:13px;padding:8px 10px;border:1px solid var(--line-2);border-radius:7px"></div><div class="modal-f"><div class="spacer"></div><button class="fbtn" data-x>Cancel</button><button class="fbtn go${opts.danger?' del':''}" data-ok>${esc(opts.ok||'OK')}</button></div></div>`;
+    document.body.appendChild(back);
+    const inp=back.querySelector('.ndp-in'); inp.value=def==null?'':String(def);
+    const done=v=>{ back.remove(); res(v); };
+    back.querySelector('[data-x]').onclick=()=>done(null);
+    back.querySelector('[data-ok]').onclick=()=>done(inp.value);
+    back.addEventListener('mousedown',e=>{ if(e.target===back) done(null); });
+    inp.addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); done(inp.value); } else if(e.key==='Escape'){ e.preventDefault(); done(null); } e.stopPropagation(); });
+    setTimeout(()=>{ inp.focus(); const dot=opts.selectBase?inp.value.lastIndexOf('.'):-1; inp.setSelectionRange(0, dot>0?dot:inp.value.length); },0);
+  });
+}
+function badFolderName(name){ return /[\\\/:*?"<>|]/.test(name) || /[. ]$/.test(name); }
 function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove('show'),2600); }
 
 /* ---------- environment note ---------- */
@@ -848,6 +864,7 @@ function renderMattersList(){
     const _mico = m.isRoot ? 'M4 5a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z|M8 13h8M8 16h5' : 'M3 7a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z';
     el.innerHTML=`<span class="fico">${ic(_mico,17)}</span><span class="mname" title="${esc(m.label||m.name)}">${esc(m.label||m.name)}</span>`;
     el.onclick=()=>openMatter(m);
+    el.oncontextmenu=ev=>{ ev.preventDefault(); ev.stopPropagation(); ndRailMenu(ev, m); };
     if(!app.localMode){
       el.addEventListener('dragover',e=>{ if(!moveDragName)return; e.preventDefault(); el.classList.add('movetarget'); });
       el.addEventListener('dragleave',()=>el.classList.remove('movetarget'));
@@ -862,6 +879,67 @@ function renderMattersList(){
     }
     list.appendChild(el);
   });
+}
+/* ---------- matters rail: folder management (v42) ---------- */
+(function(){ const l=document.getElementById('mattersList'); if(l) l.addEventListener('contextmenu',ev=>{ if(ev.target.closest('.mrow')||!app.root||app.localMode) return; ev.preventDefault(); ndRailMenu(ev,null); }); })();
+function ndRailMenu(ev, m){
+  closeMenu(); if(!app.root || app.localMode) return;
+  const fold='M3 7a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z';
+  const it=(a,icon,label,danger)=>`<div class="mit" data-a="${a}"${danger?' style="color:#B42318"':''}><span class="ico">${ic(icon,18)}</span><span class="nm">${esc(label)}</span></div>`;
+  let h='';
+  if(m && !m.isRoot){
+    h+=`<div class="mlab">${esc(m.name)}</div>`+it('open',fold,'Open')+it('sub',fold+'|M12 11v5M9.5 13.5h5','New subfolder…')
+      +it('ren','M4 20h4L19 9l-4-4L4 16z','Rename…')+'<div class="sep"></div>'+it('del','M6 7h12M9 7V5h6v2M8 7l1 12h6l1-12','Delete…',true)+'<div class="sep"></div>';
+  }
+  h+=it('new',fold+'|M12 11v5M9.5 13.5h5','New folder in '+app.rootName+'…');
+  const menu=document.createElement('div'); menu.className='menu'; menu.id='menu'; menu.innerHTML=h; document.body.appendChild(menu);
+  const mw=menu.offsetWidth, mh=menu.offsetHeight;
+  menu.style.left=Math.min(ev.clientX, innerWidth-mw-8)+'px'; menu.style.top=Math.min(ev.clientY, innerHeight-mh-8)+'px';
+  menu.querySelectorAll('[data-a]').forEach(x=>x.onclick=()=>{ const a=x.dataset.a; closeMenu();
+    if(a==='open') openMatter(m); else if(a==='sub') ndRailNewFolder(m); else if(a==='ren') ndRailRename(m); else if(a==='del') ndRailDelete(m); else if(a==='new') ndRailNewFolder(); });
+  setTimeout(()=>document.addEventListener('mousedown',_menuOut,true),0);
+}
+async function ndRailNewFolder(m){   // m given: subfolder inside that matter; else a new folder in the Matters root
+  if(!app.root || app.localMode){ toast('Open your Matters folder first.'); return; }
+  const parent=m?m.handle:app.root, where=m?m.name:app.rootName;
+  const name=((await ndPrompt('New folder in “'+where+'”:','',{title:'New folder',ok:'Create'}))||'').trim();
+  if(!name) return;
+  if(badFolderName(name)){ toast('Folder name can’t contain \\ / : * ? " < > | or end with a dot or space'); return; }
+  if(await dirExists(parent, name)){ toast('A folder named “'+name+'” already exists there.'); return; }
+  setStatus('Creating folder…','busy');
+  try{ await parent.getDirectoryHandle(name,{create:true});
+    if(m){ if(app.matterName===m.name && app.path.length===1) await listDir(m.handle); await buildIndex(); }
+    else { await loadMatters(); const nm=app.matters.find(x=>x.name===name&&!x.isRoot); if(nm) await openMatter(nm); }
+    setStatus('',''); toast('Folder “'+name+'” created');
+  }catch(e){ console.error(e); setStatus('Could not create folder','err'); toast('Could not create folder: '+(e.message||'')); }
+}
+async function ndRailRename(m){
+  if(!m || m.isRoot) return;
+  const old=m.name;
+  const name=((await ndPrompt('Rename folder:', old,{title:'Rename folder',ok:'Rename'}))||'').trim();
+  if(!name || name===old) return;
+  if(badFolderName(name)){ toast('Folder name can’t contain \\ / : * ? " < > | or end with a dot or space'); return; }
+  if(name.toLowerCase()!==old.toLowerCase() && await dirExists(app.root, name)){ toast('A folder named “'+name+'” already exists.'); return; }
+  const wasOpen=app.matterName===old;
+  setStatus('Renaming folder…','busy');
+  try{ await moveDir(app.root, old, m.handle, app.root, name, {noCopy:true});
+    await loadMatters();
+    if(wasOpen){ const nm=app.matters.find(x=>x.name===name&&!x.isRoot); if(nm) await openMatter(nm); }
+    setStatus('',''); toast('Renamed to '+name);
+  }catch(e){ console.error(e); setStatus('Rename failed','err'); toast('Rename failed: '+(e.message||'unknown error')); await loadMatters(); }
+}
+async function ndRailDelete(m){
+  if(!m || m.isRoot) return;
+  const typed=await ndPrompt('This deletes “'+m.name+'” and everything in it from the folder on disk (OneDrive keeps it in its recycle bin for a while).\n\nType the folder name to confirm:','',{title:'Delete folder',ok:'Delete',danger:true});
+  if(typed==null) return;
+  if(typed.trim()!==m.name){ toast('Name did not match. Nothing was deleted.'); return; }
+  setStatus('Deleting…','busy');
+  try{ await app.root.removeEntry(m.name,{recursive:true});
+    if(app.matterName===m.name){ app.matter=null; app.matterName=null; app.dir=null; app.path=[]; app.files=[]; app.current=null;
+      $('#crumb').innerHTML='<span class="cur">No folder open</span>'; $('#fileList').innerHTML='<div class="col-empty">Open a matter to list and search its files.</div>'; $('#filesTools').innerHTML='';
+      $('#vtools').classList.add('hide'); const pb=$('#propsbar'); if(pb) pb.classList.add('hide'); $('#viewer').className='viewer'; $('#viewer').innerHTML='<div class="placeholder"><div class="ph-card"><h3>Select a matter</h3></div></div>'; }
+    await loadMatters(); setStatus('',''); toast('Deleted '+m.name);
+  }catch(e){ console.error(e); setStatus('Delete failed','err'); toast('Could not delete: '+(e.message||'')+' (a file may be open in another app)'); await loadMatters(); }
 }
 async function openMatter(m){
   app.localMode=false; app.matter=m.handle; app.matterName=m.name; app.path=[{name:m.name, handle:m.handle}];
@@ -1114,7 +1192,7 @@ async function moveDir(srcParent, srcName, srcHandle, destParent, destName, opts
 }
 async function createFolder(){
   if(app.localMode || !app.dir){ toast('Open a folder first.'); return; }
-  const name=(prompt('New folder name:')||'').trim();
+  const name=((await ndPrompt('New folder name:','',{title:'New folder',ok:'Create'}))||'').trim();
   if(!name) return;
   if(/[\\\/:*?"<>|]/.test(name)){ toast('Folder name can’t contain \\ / : * ? " < > |'); return; }
   if(app.files.some(x=>x.name.toLowerCase()===name.toLowerCase())){ toast('“'+name+'” already exists here.'); return; }
@@ -1244,7 +1322,7 @@ function openTagEditor(rel, anchor){
     const cur=new Set(tagsFor(rel));
     m.innerHTML='<div class="tm-h">Tag document</div>'+allTags().map(d=>`<div class="tm-row${cur.has(d.id)?' on':''}" data-t="${d.id}"><span class="tm-dot" style="background:${d.color}"></span><span>${esc(d.label)}</span><span class="tm-check">${ic('M5 12l5 5 9-10',16)}</span></div>`).join('')+'<div class="tm-row tm-add" data-add><span class="tm-dot" style="background:#fff;border:1.5px dashed var(--line-2)"></span><span>New tag…</span></div>';
     m.querySelectorAll('[data-t]').forEach(row=>row.onclick=()=>{ toggleTag(rel,row.dataset.t); paint(); refreshChips(); });
-    m.querySelector('[data-add]').onclick=()=>{ const name=(prompt('New tag name (e.g. Expert report, Discovery):')||'').trim(); if(!name)return; const t=addCustomTag(name); if(t){ toggleTag(rel,t.id,true); paint(); refreshChips(); } };
+    m.querySelector('[data-add]').onclick=async()=>{ const name=((await ndPrompt('New tag name (e.g. Expert report, Discovery):','',{title:'New tag',ok:'Add'}))||'').trim(); if(!name)return; const t=addCustomTag(name); if(t){ toggleTag(rel,t.id,true); paint(); refreshChips(); } };
   };
   paint(); document.body.appendChild(m);
   const r=anchor.getBoundingClientRect();
@@ -2232,9 +2310,9 @@ const OFFICE_SCHEME={ doc:'ms-word', docx:'ms-word', dot:'ms-word', dotx:'ms-wor
 function officeAppName(e){ const s=OFFICE_SCHEME[e]; return s==='ms-word'?'Word':s==='ms-excel'?'Excel':s==='ms-powerpoint'?'PowerPoint':'the desktop app'; }
 function deskRootKey(){ return 'nd_deskpath_'+(app.rootName||'root'); }
 function getDeskRoot(){ try{ return localStorage.getItem(deskRootKey())||''; }catch(_){ return ''; } }
-function promptDeskRoot(){
+async function promptDeskRoot(){
   const cur=getDeskRoot();
-  const p=prompt('One-time setup for opening files in the desktop app.\n\nPaste the full Windows path to the folder you opened in NetDockets ("'+(app.rootName||'')+'").\n\nExample:  C:\\Users\\You\\OneDrive - Firm\\Matters', cur||'');
+  const p=await ndPrompt('One-time setup for opening files in the desktop app.\n\nPaste the full Windows path to the folder you opened in NetDockets ("'+(app.rootName||'')+'").\n\nExample:  C:\\Users\\You\\OneDrive - Firm\\Matters', cur||'');
   if(p==null) return null;
   const t=p.trim(); if(!t) return null;
   try{ localStorage.setItem(deskRootKey(), t); }catch(_){ }
@@ -2247,10 +2325,10 @@ function toFileUri(absPath){
   const enc=parts.map((seg,i)=> (i===0 && /^[A-Za-z]:$/.test(seg)) ? seg : encodeURIComponent(seg));
   return 'file:///'+enc.join('/');
 }
-function openInDesktopApp(f){
+async function openInDesktopApp(f){
   if(!f) return; const e=ext(f.name); const scheme=OFFICE_SCHEME[e];
   if(!scheme){ toast('This file type does not open in a Word/Excel/PowerPoint desktop app.'); return; }
-  let root=getDeskRoot(); if(!root){ root=promptDeskRoot(); if(!root) return; }
+  let root=getDeskRoot(); if(!root){ root=await promptDeskRoot(); if(!root) return; }
   root=root.replace(/\\/g,'/').replace(/\/+$/,'');
   const rel=app.path.map(p=>p.name).concat(f.name).join('/');
   const uri=scheme+':ofe|u|'+toFileUri(root+'/'+rel);
@@ -2289,7 +2367,7 @@ async function combinePdfs(entries){
   const list=(entries||[]).filter(f=>f.kind!=='dir' && f.handle && ext(f.name)==='pdf');
   if(list.length<2){ toast('Select two or more PDFs to combine.'); return; }
   if(!pdflibReady()){ toast('PDF engine still loading \u2014 try again shortly.'); return; }
-  const nm=(prompt('Name for the combined PDF:', 'Combined')||'').trim(); if(!nm) return;
+  const nm=((await ndPrompt('Name for the combined PDF:', 'Combined',{title:'Combine PDFs'}))||'').trim(); if(!nm) return;
   const { PDFDocument }=window.PDFLib;
   setStatus('Combining '+list.length+' PDFs\u2026','busy');
   try{
@@ -2460,7 +2538,7 @@ async function renderPdfInto(host, file, zoom, onPage, rotation){
   try{ const buf=await file.arrayBuffer(); pdf=await pdfjsLib.getDocument({data:buf, disableAutoFetch:true, disableStream:true}).promise; }
   catch(e){ console.error(e); host.innerHTML='<div class="placeholder"><div class="ph-card"><h3>Could not open this PDF</h3><p>'+esc(e.message||'')+'</p></div></div>'; return null; }
   host.innerHTML='';
-  host._ndPdf=pdf;
+  host._ndPdf=pdf; host._ndFitW=host.clientWidth;
   const base=Math.min(host.clientWidth-24, 1000);
   const width=Math.max(140, Math.round(base*zoom));
   const first=await pdf.getPage(1);
@@ -2482,7 +2560,7 @@ async function renderPdfInto(host, file, zoom, onPage, rotation){
   host._ndIO=io;
   const slots=[];
   for(let p=1;p<=pdf.numPages;p++){
-    const slot=document.createElement('div'); slot.className='pdfslot'; slot.dataset.p=p; slot.style.height=estH+'px'; slot.style.width=width+'px'; slot.style.maxWidth='none';
+    const slot=document.createElement('div'); slot.className='pdfslot'; slot.dataset.p=p; slot.style.height=estH+'px'; slot.style.width=width+'px'; slot.style.maxWidth='none'; slot.dataset.w=width; slot.dataset.h=estH;
     slot.innerHTML='<span class="pdfslot-lbl">'+p+'</span>';
     host.appendChild(slot); io.observe(slot); slots.push(slot);
   }
@@ -2499,6 +2577,34 @@ async function viewPdf(file, zoom){
   const nav=$('#pdfNav'); if(nav){ $('#pnTotal').textContent=r.total; $('#pnInput').value=1; updateZoomLabel(); nav.classList.remove('hide'); }
   setAnnotMode(false); setAnnotHide(false);
 }
+/* v43: keep the PDF fitted to the preview pane when the pane is resized */
+(function ndPdfAutoFit(){
+  const host=document.getElementById('viewer'); if(!host || typeof ResizeObserver!=='function') return;
+  let t=null, busy=false;
+  const live=()=>{   // instant: scale the existing pages with CSS while dragging
+    const slots=app.pdfSlots; if(!slots||!slots.length) return;
+    const now=Math.min(host.clientWidth-24,1000), was=Math.min((host._ndFitW||host.clientWidth)-24,1000); if(was<=0||now<=0) return;
+    const k=now/was;
+    slots.forEach(sl=>{ const w=+sl.dataset.w||0; if(!w) return; sl.style.width=Math.max(140,Math.round(w*k))+'px';
+      if(sl.classList.contains('rendered')){ const cv=sl.querySelector('canvas.pdfpage'); if(cv){ cv.style.width='100%'; cv.style.height='auto'; } }
+      else { const h=+sl.dataset.h||0; if(h) sl.style.height=Math.round(h*k)+'px'; } });
+  };
+  const refit=async()=>{   // then: re-render sharp at the new width, same zoom and page
+    if(busy){ t=setTimeout(refit,150); return; }
+    if(!app.pdfFile || !host.classList.contains('pdfview') || !app.pdfSlots) return;
+    if(Math.abs(host.clientWidth-(host._ndFitW||0))<8) return;
+    busy=true;
+    try{ const page=pdfCurrentPage(), st=host.scrollTop;
+      const r=await renderPdfInto(host, app.pdfFile, app.pdfZoom||1, paintAnnotLayer, app.pdfRotation||0);
+      if(r){ app.pdfSlots=r.slots; app.pdfTotal=r.total; requestAnimationFrame(()=>{ if(st>4) scrollToPage(host, r.slots, page); }); }
+    }finally{ busy=false; }
+  };
+  new ResizeObserver(()=>{
+    if(!app.pdfFile || !host.classList.contains('pdfview') || !app.pdfSlots) return;
+    if(Math.abs(host.clientWidth-(host._ndFitW||host.clientWidth))<8) return;
+    live(); clearTimeout(t); t=setTimeout(refit,220);
+  }).observe(host);
+})();
 function updateZoomLabel(){ const el=$('#pnZoom'); if(el) el.textContent=Math.round((app.pdfZoom||1)*100)+'%'; }
 async function setViewerZoom(z){
   if(!app.pdfFile) return; z=Math.max(0.5, Math.min(3, Math.round(z*100)/100));
@@ -3166,7 +3272,7 @@ async function renameCurrentFolder(){
   if(!app.dir || !app.path || app.path.length<2){ toast('This is the matter’s top folder — rename it from the matters list or in OneDrive.'); return; }
   const parent=app.path[app.path.length-2];
   const oldName=app.path[app.path.length-1].name;
-  const name=(prompt('Rename this folder:', oldName)||'').trim();
+  const name=((await ndPrompt('Rename this folder:', oldName,{title:'Rename folder',ok:'Rename'}))||'').trim();
   if(!name || name===oldName) return;
   if(/[\\\/:*?"<>|]/.test(name)){ toast('Folder name can’t contain \\ / : * ? " < > |'); return; }
   if(await dirExists(parent.handle, name)){ toast('A folder named “'+name+'” already exists there.'); return; }
