@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- NetDockets Viewer - Version 43.0 (2026) | OneDrive matter document manager. v43: the PDF preview now fits itself to the preview pane. Drag a divider or resize the window and the pages scale with it straight away, then re-render sharp at the new size, keeping your zoom level and page. v42: v42: folder management in the desktop app. New folder, Rename folder and the other name boxes now use an in-app dialog (the desktop app blocks the browser prompt box, so those buttons did nothing). The Matters rail gets a New folder button and a right-click menu on each matter folder: Open, New subfolder, Rename, Delete (delete asks you to type the folder name). Built on v41. v41: v41: a faster, more intuitive way to open your Matters folder, so you no longer navigate a Windows Explorer window every launch. NetDockets now remembers each folder you open and, on start-up, shows a welcome panel with your "00 Matters (TL)" folder as a one-click card: clicking it reopens the folder with just a quick "Allow" prompt (no Explorer), and the matter-search box is focused automatically so you can type a matter name straight away. The first time you open any brand-new folder still uses the OS picker (a browser security requirement), but after that it is one click. Built on v40 page organiser. -->
+<!--  NetDockets Viewer - Version 44.0 (2026) | OneDrive matter document manager. v44: fixed the PDF preview flashing when a document opens (the auto-fit no longer re-renders when the scrollbar appears), pages keep their built-in orientation, and a new address bar under the breadcrumb shows the current folder’s full path with a Copy button. v43: the PDF preview now fits itself to the preview pane. Drag a divider or resize the window and the pages scale with it straight away, then re-render sharp at the new size, keeping your zoom level and page. v42: v42: folder management in the desktop app. New folder, Rename folder and the other name boxes now use an in-app dialog (the desktop app blocks the browser prompt box, so those buttons did nothing). The Matters rail gets a New folder button and a right-click menu on each matter folder: Open, New subfolder, Rename, Delete (delete asks you to type the folder name). Built on v41. v41: v41: a faster, more intuitive way to open your Matters folder, so you no longer navigate a Windows Explorer window every launch. NetDockets now remembers each folder you open and, on start-up, shows a welcome panel with your "00 Matters (TL)" folder as a one-click card: clicking it reopens the folder with just a quick "Allow" prompt (no Explorer), and the matter-search box is focused automatically so you can type a matter name straight away. The first time you open any brand-new folder still uses the OS picker (a browser security requirement), but after that it is one click. Built on v40 page organiser. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -458,11 +458,16 @@
   .ctx-item.danger:hover{background:#FCECEC;color:#C8432F}
   .ctx-item .ci-key{margin-left:auto;color:var(--faint);font-size:11px;padding-left:20px}
   .ctx-sep{height:1px;background:var(--line);margin:4px 4px}
+  .pathbar{display:flex;align-items:center;gap:8px;padding:0 12px 6px;background:#fff}
+  .pathbar .pb-box{flex:1;min-width:0;display:flex;align-items:center;gap:7px;border:1px solid var(--line-2);border-radius:7px;padding:4px 9px;background:var(--tray);font-size:12px;color:var(--muted)}
+  .pathbar .pb-txt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .pathbar .pb-copy{flex:none;cursor:pointer;color:var(--clio);background:none;border:1px solid var(--line-2);display:flex;align-items:center;gap:5px;font-size:11.5px;padding:4px 9px;border-radius:7px}
+  .pathbar .pb-copy:hover{background:var(--blue-pale,#EAF0FC);border-color:var(--clio)}
 </style>
 </head>
 <body>
   <div class="topbar">
-    <div class="brand"><span class="mark"><svg class="icon" viewBox="0 0 24 24"><path d="M4 5h10l6 6v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/><path d="M14 5v6h6"/></svg></span>NetDockets <small>Viewer</small><span class="ver">v43</span></div>
+    <div class="brand"><span class="mark"><svg class="icon" viewBox="0 0 24 24"><path d="M4 5h10l6 6v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/><path d="M14 5v6h6"/></svg></span>NetDockets <small>Viewer</small><span class="ver">v44</span></div>
     <button class="tbtn primary" id="btnOpen" onclick="openRoot()"><svg class="icon sm" viewBox="0 0 24 24"><path d="M3 7a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg>Open Matters folder</button>
     <button class="tbtn ghost hide" id="btnRecent" onclick="toggleRecent(event)" title="Recent Matters roots"><svg class="icon sm" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
     <span class="root-tag" id="rootTag"></span>
@@ -499,6 +504,7 @@
 
     <section class="files">
       <div class="crumb" id="crumb"><span class="cur">No folder open</span></div>
+      <div class="pathbar hide" id="pathBar"><div class="pb-box"><svg class="icon sm" viewBox="0 0 24 24" style="width:14px;height:14px;color:var(--faint)"><path d="M3 7a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg><span class="pb-txt" id="pbTxt"></span></div><button class="pb-copy" id="pbCopy" title="Copy this folder's full path"><svg class="icon sm" viewBox="0 0 24 24" style="width:13px;height:13px"><path d="M9 9h10v10H9z"/><path d="M5 15V5h10"/></svg>Copy</button></div>
       <div class="search-wrap files-search">
         <svg class="icon sm sicon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4"/></svg>
         <input id="fileSearch" placeholder="Search this folder and subfolders" oninput="onFileSearch(this.value)" autocomplete="off">
@@ -2012,7 +2018,33 @@ function renderCrumb(){
     c.appendChild(seg);
     if(!last){ const s=document.createElement('span'); s.className='sep'; s.textContent='›'; c.appendChild(s); }
   });
+  renderPathBar();
 }
+function ndCurrentFullPath(){
+  const names=app.path.map(p=>p.name);
+  const base=getDeskRoot();
+  if(base) return base.replace(/\//g,'\\').replace(/\\+$/,'')+'\\'+names.slice(1).join('\\');
+  return names.join('\\');
+}
+function renderPathBar(){
+  const bar=$('#pathBar'), txt=$('#pbTxt'); if(!bar||!txt) return;
+  if(app.localMode || !app.dir || !app.path || !app.path.length){ bar.classList.add('hide'); return; }
+  const full=ndCurrentFullPath();
+  txt.textContent=full; txt.title=full; bar.classList.remove('hide');
+}
+(function wirePathCopy(){
+  const btn=$('#pbCopy'); if(!btn) return;
+  btn.onclick=async ()=>{
+    let full=ndCurrentFullPath();
+    if(!getDeskRoot() && window.ndNative && window.ndNative.pickFolderPath){
+      const p=await window.ndNative.pickFolderPath(app.rootName||'');
+      if(p){ try{ localStorage.setItem(deskRootKey(), p); }catch(_){ } full=ndCurrentFullPath(); renderPathBar(); }
+    }
+    if(window.ndNative && window.ndNative.copyText){ await window.ndNative.copyText(full); }
+    else { try{ await navigator.clipboard.writeText(full); }catch(_){ } }
+    const old=btn.innerHTML; btn.innerHTML='<svg class="icon sm" viewBox="0 0 24 24" style="width:13px;height:13px"><path d="M5 13l4 4L19 7"/></svg>Copied'; setTimeout(()=>{ btn.innerHTML=old; }, 1400);
+  };
+})();
 function yearOf(f){ const m=String(f.name).match(/^\s*(\d{4})\b/); if(m){ const y=+m[1]; if(y>=1900 && y<=2100) return m[1]; } return 'Undated'; }
 function renderGroupedFiles(list, rows, buildRow){
   app.collapsedYears = app.collapsedYears || new Set();
@@ -2533,38 +2565,49 @@ async function renderPdfInto(host, file, zoom, onPage, rotation){
   try{ if(host._ndPdf){ host._ndPdf.destroy(); host._ndPdf=null; } }catch(_){ }
   zoom = (zoom && zoom>0) ? zoom : 1;
   let rot=(((rotation|0)%360)+360)%360;
-  host.innerHTML='<div class="placeholder"><div class="ph-card"><h3>Opening PDF…</h3></div></div>';
+  // Preserve each page's built-in orientation and apply the user's rotation on top.
+  const vpRot = page => (((page.rotate||0)+rot)%360+360)%360;
+  if(!host.querySelector('.pdfslot') && !host.querySelector('.placeholder')) host.innerHTML='<div class="placeholder"><div class="ph-card"><h3>Opening PDF…</h3></div></div>';
   let pdf;
   try{ const buf=await file.arrayBuffer(); pdf=await pdfjsLib.getDocument({data:buf, disableAutoFetch:true, disableStream:true}).promise; }
   catch(e){ console.error(e); host.innerHTML='<div class="placeholder"><div class="ph-card"><h3>Could not open this PDF</h3><p>'+esc(e.message||'')+'</p></div></div>'; return null; }
-  host.innerHTML='';
-  host._ndPdf=pdf; host._ndFitW=host.clientWidth;
+  host._ndPdf=pdf;
+  // Detection basis for the auto-fit observer: use offsetWidth, which (unlike
+  // clientWidth) does NOT change when the scrollbar appears, so opening a PDF
+  // never triggers a spurious re-render (that was the "flash on open").
+  host._ndFitW=host.offsetWidth; host._ndRenderCW=host.clientWidth;
   const base=Math.min(host.clientWidth-24, 1000);
   const width=Math.max(140, Math.round(base*zoom));
   const first=await pdf.getPage(1);
-  const s1=width/first.getViewport({scale:1, rotation:rot}).width;
-  const estH=Math.round(first.getViewport({scale:s1, rotation:rot}).height);
+  const s1=width/first.getViewport({scale:1, rotation:vpRot(first)}).width;
+  const estH=Math.round(first.getViewport({scale:s1, rotation:vpRot(first)}).height);
   const renderPage=async(slot)=>{
     if(!slot || slot.dataset.done) return; slot.dataset.done='1';
     const p=+slot.dataset.p;
     try{
       const page = (p===1) ? first : await pdf.getPage(p);
-      const s=width/page.getViewport({scale:1, rotation:rot}).width; const vp=page.getViewport({scale:s, rotation:rot});
+      const vp=page.getViewport({scale: width/page.getViewport({scale:1, rotation:vpRot(page)}).width, rotation:vpRot(page)});
       const cv=document.createElement('canvas'); cv.className='pdfpage'; cv.width=Math.round(vp.width); cv.height=Math.round(vp.height);
       slot.replaceChildren(cv); slot.style.height='auto'; slot.classList.add('rendered');
       await page.render({canvasContext:cv.getContext('2d'), viewport:vp}).promise;
       if(onPage){ try{ onPage(slot, p); }catch(_){ } }
     }catch(e){ console.error('page '+p+' render failed',e); slot.dataset.done=''; }
   };
+  // Render page 1 fully BEFORE clearing the view, so there is no blank flash.
+  const firstVp=first.getViewport({scale:s1, rotation:vpRot(first)});
+  const firstCv=document.createElement('canvas'); firstCv.className='pdfpage'; firstCv.width=Math.round(firstVp.width); firstCv.height=Math.round(firstVp.height);
+  try{ await first.render({canvasContext:firstCv.getContext('2d'), viewport:firstVp}).promise; }catch(e){ console.error('page 1 render failed',e); }
+  host.innerHTML='';
   const io=new IntersectionObserver(ents=>{ ents.forEach(en=>{ if(en.isIntersecting){ io.unobserve(en.target); renderPage(en.target); } }); }, {root:host, rootMargin:'1000px'});
   host._ndIO=io;
   const slots=[];
   for(let p=1;p<=pdf.numPages;p++){
-    const slot=document.createElement('div'); slot.className='pdfslot'; slot.dataset.p=p; slot.style.height=estH+'px'; slot.style.width=width+'px'; slot.style.maxWidth='none'; slot.dataset.w=width; slot.dataset.h=estH;
-    slot.innerHTML='<span class="pdfslot-lbl">'+p+'</span>';
-    host.appendChild(slot); io.observe(slot); slots.push(slot);
+    const slot=document.createElement('div'); slot.className='pdfslot'; slot.dataset.p=p; slot.style.width=width+'px'; slot.style.maxWidth='none'; slot.dataset.w=width; slot.dataset.h=estH;
+    if(p===1){ slot.dataset.done='1'; slot.style.height='auto'; slot.classList.add('rendered'); slot.appendChild(firstCv); }
+    else { slot.style.height=estH+'px'; slot.innerHTML='<span class="pdfslot-lbl">'+p+'</span>'; }
+    host.appendChild(slot); if(p!==1) io.observe(slot); slots.push(slot);
   }
-  renderPage(host.firstChild); // paint page 1 right away
+  if(onPage){ try{ onPage(slots[0], 1); }catch(_){ } }
   return { pdf, slots, total:pdf.numPages };
 }
 async function viewPdf(file, zoom){
@@ -2583,7 +2626,7 @@ async function viewPdf(file, zoom){
   let t=null, busy=false;
   const live=()=>{   // instant: scale the existing pages with CSS while dragging
     const slots=app.pdfSlots; if(!slots||!slots.length) return;
-    const now=Math.min(host.clientWidth-24,1000), was=Math.min((host._ndFitW||host.clientWidth)-24,1000); if(was<=0||now<=0) return;
+    const now=Math.min(host.clientWidth-24,1000), was=Math.min((host._ndRenderCW||host.clientWidth)-24,1000); if(was<=0||now<=0) return;
     const k=now/was;
     slots.forEach(sl=>{ const w=+sl.dataset.w||0; if(!w) return; sl.style.width=Math.max(140,Math.round(w*k))+'px';
       if(sl.classList.contains('rendered')){ const cv=sl.querySelector('canvas.pdfpage'); if(cv){ cv.style.width='100%'; cv.style.height='auto'; } }
@@ -2592,7 +2635,7 @@ async function viewPdf(file, zoom){
   const refit=async()=>{   // then: re-render sharp at the new width, same zoom and page
     if(busy){ t=setTimeout(refit,150); return; }
     if(!app.pdfFile || !host.classList.contains('pdfview') || !app.pdfSlots) return;
-    if(Math.abs(host.clientWidth-(host._ndFitW||0))<8) return;
+    if(Math.abs(host.offsetWidth-(host._ndFitW||0))<12) return;
     busy=true;
     try{ const page=pdfCurrentPage(), st=host.scrollTop;
       const r=await renderPdfInto(host, app.pdfFile, app.pdfZoom||1, paintAnnotLayer, app.pdfRotation||0);
@@ -2601,7 +2644,7 @@ async function viewPdf(file, zoom){
   };
   new ResizeObserver(()=>{
     if(!app.pdfFile || !host.classList.contains('pdfview') || !app.pdfSlots) return;
-    if(Math.abs(host.clientWidth-(host._ndFitW||host.clientWidth))<8) return;
+    if(Math.abs(host.offsetWidth-(host._ndFitW||host.offsetWidth))<12) return;  // ignore scrollbar-only width changes
     live(); clearTimeout(t); t=setTimeout(refit,220);
   }).observe(host);
 })();
