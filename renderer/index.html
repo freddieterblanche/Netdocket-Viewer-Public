@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!--  NetDockets Viewer - Version 44.0 (2026) | OneDrive matter document manager. v44: fixed the PDF preview flashing when a document opens (the auto-fit no longer re-renders when the scrollbar appears), pages keep their built-in orientation, and a new address bar under the breadcrumb shows the current folder’s full path with a Copy button. v43: the PDF preview now fits itself to the preview pane. Drag a divider or resize the window and the pages scale with it straight away, then re-render sharp at the new size, keeping your zoom level and page. v42: v42: folder management in the desktop app. New folder, Rename folder and the other name boxes now use an in-app dialog (the desktop app blocks the browser prompt box, so those buttons did nothing). The Matters rail gets a New folder button and a right-click menu on each matter folder: Open, New subfolder, Rename, Delete (delete asks you to type the folder name). Built on v41. v41: v41: a faster, more intuitive way to open your Matters folder, so you no longer navigate a Windows Explorer window every launch. NetDockets now remembers each folder you open and, on start-up, shows a welcome panel with your "00 Matters (TL)" folder as a one-click card: clicking it reopens the folder with just a quick "Allow" prompt (no Explorer), and the matter-search box is focused automatically so you can type a matter name straight away. The first time you open any brand-new folder still uses the OS picker (a browser security requirement), but after that it is one click. Built on v40 page organiser. -->
+<!--  NetDockets Viewer - Version 45.0 (2026) | OneDrive matter document manager. v45: right-click two or more selected PDFs to Combine them into one, straight from the menu (like Acrobat), no need to leave NetDockets. v44: fixed the PDF preview flashing when a document opens (the auto-fit no longer re-renders when the scrollbar appears), pages keep their built-in orientation, and a new address bar under the breadcrumb shows the current folder’s full path with a Copy button. v43: the PDF preview now fits itself to the preview pane. Drag a divider or resize the window and the pages scale with it straight away, then re-render sharp at the new size, keeping your zoom level and page. v42: v42: folder management in the desktop app. New folder, Rename folder and the other name boxes now use an in-app dialog (the desktop app blocks the browser prompt box, so those buttons did nothing). The Matters rail gets a New folder button and a right-click menu on each matter folder: Open, New subfolder, Rename, Delete (delete asks you to type the folder name). Built on v41. v41: v41: a faster, more intuitive way to open your Matters folder, so you no longer navigate a Windows Explorer window every launch. NetDockets now remembers each folder you open and, on start-up, shows a welcome panel with your "00 Matters (TL)" folder as a one-click card: clicking it reopens the folder with just a quick "Allow" prompt (no Explorer), and the matter-search box is focused automatically so you can type a matter name straight away. The first time you open any brand-new folder still uses the OS picker (a browser security requirement), but after that it is one click. Built on v40 page organiser. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -467,7 +467,7 @@
 </head>
 <body>
   <div class="topbar">
-    <div class="brand"><span class="mark"><svg class="icon" viewBox="0 0 24 24"><path d="M4 5h10l6 6v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/><path d="M14 5v6h6"/></svg></span>NetDockets <small>Viewer</small><span class="ver">v44</span></div>
+    <div class="brand"><span class="mark"><svg class="icon" viewBox="0 0 24 24"><path d="M4 5h10l6 6v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/><path d="M14 5v6h6"/></svg></span>NetDockets <small>Viewer</small><span class="ver">v45</span></div>
     <button class="tbtn primary" id="btnOpen" onclick="openRoot()"><svg class="icon sm" viewBox="0 0 24 24"><path d="M3 7a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg>Open Matters folder</button>
     <button class="tbtn ghost hide" id="btnRecent" onclick="toggleRecent(event)" title="Recent Matters roots"><svg class="icon sm" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
     <span class="root-tag" id="rootTag"></span>
@@ -2253,7 +2253,8 @@ const CTI={ cut:'M9 7a2 2 0 1 1-4 0a2 2 0 0 1 4 0|M9 17a2 2 0 1 1-4 0a2 2 0 0 1 
   ext:'M14 3h7v7|M10 14L21 3|M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5',
   paste:'M8 4h8a1 1 0 0 1 1 1v15a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z|M9 4V3h6v1', path:'M4 7h16M4 12h11M4 17h7',
   info:'M12 8h.01M11 11h1v5h1', nf:'M3 7a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z|M12 11v4|M10 13h4',
-  refr:'M4 4v6h6M20 20v-6h-6|M20 9a8 8 0 0 0-14-3L4 8M4 15a8 8 0 0 0 14 3l2-2' };
+  refr:'M4 4v6h6M20 20v-6h-6|M20 9a8 8 0 0 0-14-3L4 8M4 15a8 8 0 0 0 14 3l2-2',
+  combine:'M9 3h9a1 1 0 0 1 1 1v12|M4 8h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z' };
 function ctxItem(icon,label,key,fn,danger){ return {icon,label,key:key||'',fn,danger:!!danger}; }
 function renderCtx(x,y, iconRow, items){
   closeCtx();
@@ -2280,6 +2281,9 @@ function openCtx(x,y,f){
     if(window.ndNative&&window.ndNative.isDesktopApp) items.push(ctxItem(CTI.ext,'Open in app','',()=>openExternallyFile(f)));
   }
   if(isDir && canPaste){ const dp=app.path.concat([{name:f.name,handle:f.handle}]); items.push(ctxItem(CTI.paste,'Paste into folder','',()=>doPaste(f.handle,dp))); }
+  // Combine the selected PDFs into one, like Acrobat's "Combine files".
+  const pdfTg=tg.filter(x=>x.kind!=='dir' && ext(x.name)==='pdf');
+  if(pdfTg.length>=2 && pdflibReady()){ items.push(ctxItem(CTI.combine,'Combine '+pdfTg.length+' PDFs into one','',()=>combinePdfs(pdfTg))); }
   items.push('sep');
   if(!multi) items.push(ctxItem(CTI.path,'Copy as path','',()=>ctxCopyPath(f)));
   if(!multi) items.push(ctxItem(CTI.info,'Properties','',()=>ctxProps(f)));
