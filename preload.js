@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld('ndNative', {
   pickFolderPath: (label) => ipcRenderer.invoke('nd-pick-folder', String(label || '')),
   // Open a working copy in the OS default app; the main process watches for saves.
   openExternalCopy: (name, data) => ipcRenderer.invoke('nd-open-external', { name: name, data: data }),
+  printFile: (name, data) => ipcRenderer.invoke('nd-print', { name: name, data: data }),
   onExternalChanged: (cb) => { ipcRenderer.on('nd-external-changed', (_e, m) => { try { cb(m); } catch (_) {} }); },
   // Native drag-out: stage a real file on disk, then start an OS drag with it.
   stageForDrag: (name, data) => ipcRenderer.invoke('nd-stage-drag', { name: name, data: data }),

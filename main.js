@@ -56,6 +56,39 @@ function ndReadWithRetry(fp, tries) {
   }
   return null;
 }
+// Print a file. PDFs print directly via a hidden window and the system print
+// dialog; other types open in their default app so the user can print there.
+ipcMain.handle('nd-print', async (_e, payload) => {
+  try {
+    const name = String((payload && payload.name) || 'file');
+    const data = payload && payload.data;
+    if (!data) return { ok: false, reason: 'no-data' };
+    const dir = path.join(app.getPath('temp'), 'netdockets-print');
+    fs.mkdirSync(dir, { recursive: true });
+    const safe = name.replace(/[\\/:*?"<>|]+/g, '_');
+    const fp = path.join(dir, Date.now().toString(36) + '__' + safe);
+    fs.writeFileSync(fp, Buffer.from(data));
+    if (!/\.pdf$/i.test(name)) {
+      const err = await shell.openPath(fp);
+      return err ? { ok: false, reason: err } : { ok: true, opened: true };
+    }
+    const w = new BrowserWindow({ show: false, webPreferences: { plugins: true } });
+    try {
+      await w.loadURL('file://' + fp.replace(/\\/g, '/'));
+      await new Promise(r => setTimeout(r, 500));
+      await new Promise((resolve) => {
+        w.webContents.print({ silent: false, printBackground: true }, () => resolve());
+      });
+    } finally {
+      try { if (!w.isDestroyed()) w.close(); } catch (_) {}
+      try { fs.unlinkSync(fp); } catch (_) {}
+    }
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, reason: String((e && e.message) || e) };
+  }
+});
+
 ipcMain.handle('nd-open-external', async (_e, payload) => {
   try {
     const name = String((payload && payload.name) || 'file');
