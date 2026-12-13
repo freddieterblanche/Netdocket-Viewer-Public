@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!--  NetDockets Viewer - Version 46.0 (2026) | OneDrive matter document manager. v46: right-click a document and choose Print (or Ctrl+P): PDFs go straight to the system print dialog, other files open in their default app to print. v45: right-click two or more selected PDFs to Combine them into one, straight from the menu (like Acrobat), no need to leave NetDockets. v44: fixed the PDF preview flashing when a document opens (the auto-fit no longer re-renders when the scrollbar appears), pages keep their built-in orientation, and a new address bar under the breadcrumb shows the current folder’s full path with a Copy button. v43: the PDF preview now fits itself to the preview pane. Drag a divider or resize the window and the pages scale with it straight away, then re-render sharp at the new size, keeping your zoom level and page. v42: v42: folder management in the desktop app. New folder, Rename folder and the other name boxes now use an in-app dialog (the desktop app blocks the browser prompt box, so those buttons did nothing). The Matters rail gets a New folder button and a right-click menu on each matter folder: Open, New subfolder, Rename, Delete (delete asks you to type the folder name). Built on v41. v41: v41: a faster, more intuitive way to open your Matters folder, so you no longer navigate a Windows Explorer window every launch. NetDockets now remembers each folder you open and, on start-up, shows a welcome panel with your "00 Matters (TL)" folder as a one-click card: clicking it reopens the folder with just a quick "Allow" prompt (no Explorer), and the matter-search box is focused automatically so you can type a matter name straight away. The first time you open any brand-new folder still uses the OS picker (a browser security requirement), but after that it is one click. Built on v40 page organiser. -->
+<!--  NetDockets Viewer - Version 47.0 (2026) | OneDrive matter document manager. v47: dynamic Adobe XFA/LiveCycle forms (which show only a "requires Adobe Reader" page in any web-based viewer) are now detected, with a one-click Open in app to view them in Acrobat. v46: right-click a document and choose Print (or Ctrl+P): PDFs go straight to the system print dialog, other files open in their default app to print. v45: right-click two or more selected PDFs to Combine them into one, straight from the menu (like Acrobat), no need to leave NetDockets. v44: fixed the PDF preview flashing when a document opens (the auto-fit no longer re-renders when the scrollbar appears), pages keep their built-in orientation, and a new address bar under the breadcrumb shows the current folder’s full path with a Copy button. v43: the PDF preview now fits itself to the preview pane. Drag a divider or resize the window and the pages scale with it straight away, then re-render sharp at the new size, keeping your zoom level and page. v42: v42: folder management in the desktop app. New folder, Rename folder and the other name boxes now use an in-app dialog (the desktop app blocks the browser prompt box, so those buttons did nothing). The Matters rail gets a New folder button and a right-click menu on each matter folder: Open, New subfolder, Rename, Delete (delete asks you to type the folder name). Built on v41. v41: v41: a faster, more intuitive way to open your Matters folder, so you no longer navigate a Windows Explorer window every launch. NetDockets now remembers each folder you open and, on start-up, shows a welcome panel with your "00 Matters (TL)" folder as a one-click card: clicking it reopens the folder with just a quick "Allow" prompt (no Explorer), and the matter-search box is focused automatically so you can type a matter name straight away. The first time you open any brand-new folder still uses the OS picker (a browser security requirement), but after that it is one click. Built on v40 page organiser. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -467,7 +467,7 @@
 </head>
 <body>
   <div class="topbar">
-    <div class="brand"><span class="mark"><svg class="icon" viewBox="0 0 24 24"><path d="M4 5h10l6 6v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/><path d="M14 5v6h6"/></svg></span>NetDockets <small>Viewer</small><span class="ver">v46</span></div>
+    <div class="brand"><span class="mark"><svg class="icon" viewBox="0 0 24 24"><path d="M4 5h10l6 6v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/><path d="M14 5v6h6"/></svg></span>NetDockets <small>Viewer</small><span class="ver">v47</span></div>
     <button class="tbtn primary" id="btnOpen" onclick="openRoot()"><svg class="icon sm" viewBox="0 0 24 24"><path d="M3 7a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg>Open Matters folder</button>
     <button class="tbtn ghost hide" id="btnRecent" onclick="toggleRecent(event)" title="Recent Matters roots"><svg class="icon sm" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
     <span class="root-tag" id="rootTag"></span>
@@ -2596,6 +2596,21 @@ async function renderPdfInto(host, file, zoom, onPage, rotation){
   const base=Math.min(host.clientWidth-24, 1000);
   const width=Math.max(140, Math.round(base*zoom));
   const first=await pdf.getPage(1);
+  // Dynamic XFA forms (Adobe LiveCycle) have no static page content: pdf.js (like
+  // Chrome's viewer) only shows Adobe's "requires Adobe Reader" fallback. Detect
+  // that and point the user to their PDF app, which renders XFA properly.
+  if(pdf.numPages<=2){
+    try{ const tc=await first.getTextContent(); const t=(tc.items||[]).map(i=>i.str).join(' ');
+      if(/requires Adobe Reader|pdf_forms_configure|viewing environment may not be properly/i.test(t)){
+        host.innerHTML='<div class="placeholder"><div class="ph-card"><h3>Dynamic form (needs Acrobat)</h3>'
+          +'<p>This is a dynamic Adobe (XFA / LiveCycle) form. It has no fixed layout to preview here, the same reason it shows a blank page in a web browser. Open it in your PDF app to view and fill it in.</p>'
+          +(window.ndNative&&window.ndNative.isDesktopApp?'<p style="margin-top:12px"><button class="fbtn go" id="ndXfaOpen">Open in app</button></p>':'')
+          +'</div></div>';
+        const ob=document.getElementById('ndXfaOpen'); if(ob) ob.onclick=()=>{ if(app.current) openExternallyFile(app.current); };
+        return { pdf, slots:[], total:pdf.numPages, xfa:true };
+      }
+    }catch(_){ }
+  }
   const s1=width/first.getViewport({scale:1, rotation:vpRot(first)}).width;
   const estH=Math.round(first.getViewport({scale:s1, rotation:vpRot(first)}).height);
   const renderPage=async(slot)=>{
@@ -2633,6 +2648,7 @@ async function viewPdf(file, zoom){
   app.annotDocKey = app.current ? relFromPath(app.path, app.current.name) : null;
   const r=await renderPdfInto(host, file, app.pdfZoom, paintAnnotLayer, app.pdfRotation);
   if(!r){ return; }
+  if(r.xfa){ app.pdfSlots=null; app.pdfTotal=0; const nav=$('#pdfNav'); if(nav) nav.classList.add('hide'); return; }
   app.pdfSlots=r.slots; app.pdfTotal=r.total; app.pdfPage=1;
   const nav=$('#pdfNav'); if(nav){ $('#pnTotal').textContent=r.total; $('#pnInput').value=1; updateZoomLabel(); nav.classList.remove('hide'); }
   setAnnotMode(false); setAnnotHide(false);
